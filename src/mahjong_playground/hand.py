@@ -97,6 +97,9 @@ def _combine(a, b):
 
 _combine_cache: dict = {}
 _final_cache: dict = {}
+# The caches converge (~80k entries / ~10 MB after 400k random hands); the cap is only a
+# guard against unbounded growth in very long runs. Checked on misses only.
+_CACHE_CAP = 1_000_000
 
 
 def shanten_regular(keys, melds_needed: int = 4) -> int:
@@ -108,6 +111,8 @@ def shanten_regular(keys, melds_needed: int = 4) -> int:
     k = (id(a), id(b))
     ab = _combine_cache.get(k)
     if ab is None:
+        if len(_combine_cache) > _CACHE_CAP:
+            _combine_cache.clear()
         ab = _combine_cache[k] = _combine(a, b)
     c = SUIT_TABLE[keys[2]]
     k = (id(ab), id(c))
@@ -118,6 +123,8 @@ def shanten_regular(keys, melds_needed: int = 4) -> int:
     k = (id(abc), id(h), melds_needed)
     r = _final_cache.get(k)
     if r is None:
+        if len(_final_cache) > _CACHE_CAP:
+            _final_cache.clear()
         m = melds_needed
         best = min(abc[5 + j] + h[m - j] for j in range(m + 1))
         best = min(best, min(abc[j] + h[5 + m - j] for j in range(m + 1)))
