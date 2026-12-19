@@ -31,16 +31,16 @@ pytest bench/ --benchmark-only                               # micro-benchmarks
 
 ```python
 import random
-from mahjong_playground import ROUND_END, GameState, RuleConfig, action_name, mask_to_list
+from mahjong_playground import ROUND_END, GameState, RuleConfig, mask_to_list
 
-g = GameState(RuleConfig(aka=True), seed=42)   # same seed + same actions => same game
+g = GameState(RuleConfig(aka=True), seed=42)  # same seed + same actions => same game
 rng = random.Random(0)
 g.new_round()
 while g.phase != ROUND_END:
-    p = g.to_act()[0]                          # player whose decision is awaited
-    legal = mask_to_list(g.legal_actions(p))   # legal actions as ints (81-action space)
+    p = g.to_act()[0]  # player whose decision is awaited
+    legal = mask_to_list(g.legal_actions(p))  # legal actions as ints (81-action space)
     g.step(p, rng.choice(legal))
-print(g.result)                                # RoundResult('ryuukyoku', ...) / tsumo / ron
+print(g.result)  # RoundResult('ryuukyoku', ...) / tsumo / ron
 ```
 
 The action space and engine design are described in
