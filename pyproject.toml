@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 dependencies = ["mahjong==2.3.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15"]
+dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15", "numpy>=2"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mahjong_playground"]
