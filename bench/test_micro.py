@@ -9,26 +9,34 @@ from mahjong.agari import Agari
 from mahjong.shanten import Shanten
 from mahjong.tile import TilesConverter
 
-from mahjong_playground import GameBoard, parse_tiles
+from mahjong_playground import ROUND_END, GameState, mask_to_list, parse_tiles
 
 HAND_14 = parse_tiles("123456789m123p11z")  # complete hand
 HAND_14_FAR = parse_tiles("1479m258p369s1234z")  # far from tenpai
 
 
 @pytest.fixture
-def board():
-    b = GameBoard(seed=0)
-    b.setup_board()
-    return b
+def state():
+    g = GameState(seed=0)
+    g.new_round()
+    return g
 
 
-def test_setup_board(benchmark):
-    b = GameBoard(seed=0)
-    benchmark(b.setup_board)
+def test_new_round(benchmark):
+    g = GameState(seed=0)
+    benchmark(g.new_round)
 
 
-def test_check_actions(benchmark, board):
-    benchmark(board.check_actions)
+def test_legal_actions(benchmark, state):
+    benchmark(state.legal_actions, 0)
+
+
+def test_mask_to_list(benchmark, state):
+    benchmark(mask_to_list, state.legal_actions(0))
+
+
+def test_clone(benchmark, state):
+    benchmark(state.clone)
 
 
 def test_to_34_array(benchmark):
@@ -46,13 +54,17 @@ def test_lib_agari(benchmark):
     benchmark(Agari().is_agari, h34)
 
 
-def test_full_round_tsumogiri(benchmark):
-    b = GameBoard(seed=0)
+def test_full_round_random(benchmark):
+    import random
+
+    g = GameState(seed=0)
+    rng = random.Random(0)
 
     def run():
-        _, _, actions = b.setup_board()
-        while actions:
-            _, _, actions = b.update("discard")
+        g.new_round()
+        while g.phase != ROUND_END:
+            p = g.to_act()[0]
+            g.step(p, rng.choice(mask_to_list(g.legal_actions(p))), False)
 
     benchmark(run)
 

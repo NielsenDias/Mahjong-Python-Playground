@@ -76,10 +76,20 @@ revealed dora count, and the phase. No dicts and no per-step object allocation.
   wall, which is immutable. About 1 µs.
 
 ### Randomness
-The engine uses its **own PRNG** (splitmix64 / xoshiro256\*\*) and its own Fisher–Yates
-shuffle instead of Python's `random`. Then a seed gives the identical wall in Python and
-C++, which the parity tests need (#58). Cost is about 40 µs per round, against a round
-that costs milliseconds.
+The engine uses its **own PRNG** (splitmix64) and its own Fisher–Yates shuffle instead
+of Python's `random`. Then a seed gives the identical wall in Python and C++, which the
+parity tests need (#58). Each 64-bit output feeds two swaps through a 32-bit
+multiply-shift (`(r32 * (i + 1)) >> 32`, bias below 2^-24). Shuffle plus deal costs
+about 69 µs per round. The splitmix64 reference values and a shuffle result are pinned in
+the tests.
+
+### Wall layout
+```
+wall[0:52]    initial hands, 13 per seat (seat p gets wall[13p : 13p + 13])
+wall[52:122]  live wall, drawn in order (first draw is the dealer's 14th tile)
+wall[122:136] dead wall: 122..125 rinshan, 126/128/.. dora indicators, 127/129/.. ura
+```
+After a shuffle the deal order doesn't affect randomness, so the simplest layout wins.
 
 ### Phases (#23)
 ```
@@ -112,7 +122,8 @@ A fixed discrete space of **81** actions, the same for every player and every ph
 | 79 | kyuushu kyuuhai |
 | 80 | pass |
 
-The legal-action mask is an **81-bit Python int**. That is cheap to build and test, and
+The legal-action mask is an **81-bit Python int** (decoded by `mask_to_list` with
+unrolled 8-bit lookup tables in about 0.8 µs). That is cheap to build and test, and
 converts to a numpy bool array only in the RL wrapper. In C++ it becomes a
 `std::bitset<81>`. Red fives in chi and pon are used automatically when held, since
 dora value doesn't depend on which copy is shown.

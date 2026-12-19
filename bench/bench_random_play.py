@@ -15,16 +15,17 @@ import sys
 import time
 from pathlib import Path
 
-from mahjong_playground import GameBoard
+from mahjong_playground import ROUND_END, GameState, mask_to_list
 
 
-def play_round(board: GameBoard, rng: random.Random) -> int:
-    _, _, actions = board.setup_board()
+def play_round(g: GameState, rng: random.Random) -> int:
+    """One round where every decision is a uniformly random legal action."""
+    g.new_round()
     steps = 0
-    while actions:
-        # Only "discard" is implemented in the prototype; pick a random tile.
-        idx = rng.randrange(14)
-        _, _, actions = board.update("discard", () if idx == 13 else (idx,))
+    choice = rng.choice
+    while g.phase != ROUND_END:
+        p = g.to_act()[0]
+        g.step(p, choice(mask_to_list(g.legal_actions(p))), False)
         steps += 1
     return steps
 
@@ -45,14 +46,14 @@ def main() -> None:
     ap.add_argument("--out", type=Path, help="write JSON results here")
     args = ap.parse_args()
 
-    board = GameBoard(seed=args.seed)
+    g = GameState(seed=args.seed)
     rng = random.Random(args.seed)
-    play_round(board, rng)  # warm-up
+    play_round(g, rng)  # warm-up
 
     steps = 0
     t0 = time.perf_counter()
     for _ in range(args.rounds):
-        steps += play_round(board, rng)
+        steps += play_round(g, rng)
     elapsed = time.perf_counter() - t0
 
     result = {
