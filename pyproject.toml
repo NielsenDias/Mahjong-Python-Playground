@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mahjong-playground"
+version = "0.1.0"
+description = "Fast 4-player Riichi mahjong engine for self-play / adversarial training."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["mahjong==2.3.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mahjong_playground"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = ["slow: long-running fuzz/benchmark tests (run with -m slow)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PERF"]
