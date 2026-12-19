@@ -55,3 +55,23 @@ def test_full_round_tsumogiri(benchmark):
             _, _, actions = b.update("discard")
 
     benchmark(run)
+
+
+# --- engine hand evaluation (#25, #26) vs library baselines above -------------
+from mahjong_playground.hand import is_agari, shanten, suit_keys, waits  # noqa: E402
+
+
+@pytest.mark.parametrize("hand", [HAND_14, HAND_14_FAR], ids=["complete", "far"])
+def test_engine_shanten(benchmark, hand):
+    c = TilesConverter.to_34_array(hand)
+    benchmark(shanten, c, suit_keys(c))
+
+
+def test_engine_agari(benchmark):
+    c = TilesConverter.to_34_array(HAND_14)
+    benchmark(is_agari, c, suit_keys(c))
+
+
+def test_engine_waits(benchmark):
+    c = TilesConverter.to_34_array(parse_tiles("123456789m123p1z"))
+    benchmark(waits, c, suit_keys(c))
