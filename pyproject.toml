@@ -9,7 +9,7 @@ description = "Fast 4-player Riichi mahjong engine for self-play / adversarial t
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
-dependencies = ["mahjong==2.3.0"]
+dependencies = ["mahjong==2.3.0", "numpy>=1.26"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15"]

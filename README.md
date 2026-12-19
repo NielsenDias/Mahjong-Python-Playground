@@ -7,9 +7,13 @@ Speed is the main design constraint. Every engine change is benchmarked
 (`bench/`). The Python engine is the reference implementation, and a C++ core with
 Python bindings is planned once the rules are complete (milestone M6).
 
-> **Status:** early prototype. Dealing, drawing and discarding work, and riichi/tsumo
-> are detected. Calls, wins, scoring and round flow are still to come. See the
+> **Status:** M1 core engine. Deal, draw, discard (incl. red fives), tsumo, ron with a
+> simultaneous call window, and exhaustive draw work. Chi/pon/kan, riichi, furiten, yaku
+> and scoring, and round progression are next (M2). See the
 > [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones).
+>
+> Throughput (random legal play, CPython 3.12): **~1,970 rounds/s, ~7 µs per step**.
+> Shanten takes ~1 µs and agari ~0.15 µs, both table-based.
 
 ## Quickstart
 
@@ -26,13 +30,21 @@ pytest bench/ --benchmark-only                               # micro-benchmarks
 ```
 
 ```python
-from mahjong_playground import GameBoard
+import random
+from mahjong_playground import ROUND_END, GameState, RuleConfig, mask_to_list
 
-board = GameBoard(seed=42)  # same seed + same actions => same game
-ok, turn, actions = board.setup_board()
-ok, turn, actions = board.update("discard")  # tsumogiri (discard the drawn tile)
-ok, turn, actions = board.update("discard", [3])  # discard closed[3], keep the drawn tile
+g = GameState(RuleConfig(aka=True), seed=42)  # same seed + same actions => same game
+rng = random.Random(0)
+g.new_round()
+while g.phase != ROUND_END:
+    p = g.to_act()[0]  # player whose decision is awaited
+    legal = mask_to_list(g.legal_actions(p))  # legal actions as ints (81-action space)
+    g.step(p, rng.choice(legal))
+print(g.result)  # RoundResult('ryuukyoku', ...) / tsumo / ron
 ```
+
+The action space and engine design are described in
+[docs/architecture.md](docs/architecture.md).
 
 ## Ruleset
 
@@ -59,7 +71,8 @@ Each tile has an **id** `0..135` (4 copies of each of the 34 **types**). The typ
 | 124-135 | 31-33 | White, Green, Red dragons     | `5z`-`7z` |
 
 `mahjong_playground.tiles.parse_tiles("123m456p789s11z")` and `tiles_to_string(...)`
-convert between ids and strings. The encoding is the same as in the
+convert between ids and strings. Red fives are copy 0 of each five (ids 16, 52, 88) and
+are written `0m` / `0p` / `0s`. The encoding is the same as in the
 [`mahjong`](https://pypi.org/project/mahjong/) library, which we use for scoring and
 as a reference oracle in tests.
 
@@ -69,6 +82,7 @@ as a reference oracle in tests.
 src/mahjong_playground/   engine package
 tests/                    pytest suite (fixed sizes; long fuzz runs use the `slow` marker)
 bench/                    throughput and micro-benchmarks
+docs/                     design docs
 examples/                 usage examples for the `mahjong` library
 ```
 
