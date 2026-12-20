@@ -11,7 +11,8 @@ Python bindings is planned once the rules are complete (milestone M6).
 > and kan dora, call priority, riichi/ippatsu/double riichi, furiten, yaku-checked
 > tsumo/ron with scoring, exhaustive and abortive draws, and full hanchan/tonpuusen games
 > with uma/oka (M2), plus an agent API, baseline and heuristic bots, game logs with
-replay, and a local web GUI for play-testing (M3). Next: the RL interface (M4). See the
+replay, and a local web GUI for play-testing (M3), plus the RL interface: observation
+encoding, PettingZoo and vectorized envs, rewards, and a PPO self-play example (M4). See the
 > [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones).
 >
 > Throughput (uniformly random legal play over full games, CPython 3.12): **~670
@@ -76,6 +77,27 @@ game, log = play_game([MyAgent(), HeuristicAgent(), RandomAgent(1), RandomAgent(
 log.save("game.json")  # seed + rules + action list; replay recovers every state
 assert GameLog.load("game.json").replay().scores == game.scores
 ```
+
+### Reinforcement learning
+
+```python
+import numpy as np
+from mahjong_playground.env import VectorEnv
+from mahjong_playground.rewards import RewardConfig
+
+venv = VectorEnv(64, reward=RewardConfig(), seed=0)  # placement rewards by default
+obs, mask, seat = venv.reset()  # (64, 1697) float32, (64, 81) bool, acting seat per env
+for _ in range(100):
+    actions = np.where(mask, np.random.rand(*mask.shape), -1).argmax(axis=1)
+    obs, mask, seat, rewards, done = venv.step(actions)  # rewards: (64, 4) per seat
+```
+
+Also available: a PettingZoo AEC env (`mahjong_playground.pz.env()`, `pip install -e
+'.[rl]'`), opponents played by fixed bots (`opponents_factory`), oracle observations, and
+`python -m mahjong_playground.evaluate` (average rank and rates against a baseline over
+fixed seeds). `examples/selfplay_ppo.py` trains a masked PPO policy against bots and
+frozen copies of itself. `python bench/bench_env.py` measures env throughput (~16k
+steps/s in process with encoding).
 
 A single round can be driven directly through `GameState` (`new_round()`, `to_act()`,
 `legal_actions()`, `step()`), which is what `Game` uses internally.

@@ -41,3 +41,6 @@ jobs:
       - name: Benchmark smoke run
         timeout-minutes: 2
         run: python bench/bench_random_play.py --rounds 200 --seed 0
+      - name: Env benchmark smoke run
+        timeout-minutes: 2
+        run: python bench/bench_env.py --envs 16 --steps 50

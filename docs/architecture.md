@@ -143,6 +143,31 @@ Win detection, shanten and legal actions never call the `mahjong` library. It is
 only at round end to compute yaku/han/fu for the winner, and in tests as a reference
 oracle, until the native scorer (#59).
 
+### Agents and front ends (M3)
+
+Agents receive an `Observation`: a zero-copy view over the `GameState` that exposes only
+the player's own hand and public information. `Table` drives four agents and records a
+`GameLog` (seed + rules + packed `seat << 7 | action` list). Replaying the log on a
+fresh `Game` reproduces every state, so logs never store snapshots. The web GUI and the
+TUI are front ends over the same API: they never touch engine internals, and the engine
+never imports them.
+
+### Learning interface (M4)
+
+- **Encoding (`encode.py`):** 49 tile planes x 34 plus 31 scalars (1697 floats). Six
+  oracle planes are optional: other hands, ura dora and the remaining wall. Seats are
+  relative to the observer. Features are written into a zeroed `array('f')` and copied
+  into the caller's numpy buffer (~25 us per observation in CPython). A leak test
+  scrambles every piece of hidden information and checks that the encoding is unchanged.
+- **Envs (`env.py`):** `MahjongEnv` is a turn-based core. Opponent seats are auto-played
+  by fixed agents, so a learner sees only its own decisions. Call windows ask every
+  eligible seat in turn. `VectorEnv` steps K envs in lockstep into preallocated batch
+  buffers, with auto-reset. `SubprocVectorEnv` splits envs over processes; its pipe
+  transfer limits scaling, so a shared-memory or native batch version is planned in M6.
+  `pz.py` wraps the core as a PettingZoo AEC env.
+- **Rewards (`rewards.py`):** per-round score deltas, final points (uma/oka) and
+  placement rewards (Tenhou-style by default), combined by weights.
+
 ## Why not ...
 - **numpy for state:** each element access goes through numpy's per-call overhead (4–6×
   slower than a list here). It is used only to build batched observation tensors.

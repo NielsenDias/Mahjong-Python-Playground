@@ -16,7 +16,8 @@ mahjong-gui = "mahjong_playground.web.server:main"
 mahjong-tui = "mahjong_playground.tui:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15"]
+rl = ["pettingzoo>=1.24", "gymnasium>=0.29"]
+dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15", "pettingzoo>=1.24", "gymnasium>=0.29"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mahjong_playground"]
