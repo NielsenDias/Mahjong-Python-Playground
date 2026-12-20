@@ -149,9 +149,9 @@ BLURBS: dict[str, tuple[str, str, str]] = {
         "It saves its pushing for exactly when opponents are most dangerous.",
     ),
     "riichi-hater": (
-        "Answers any riichi by pushing everything.",
+        "Ignores every riichi and pushes, but folds to open hands with three melds.",
         "Fighting back stops riichi players from getting free tsumo.",
-        "Pushing weak hands into riichi deals in constantly.",
+        "Riichi hands are the most dangerous ones to push into.",
     ),
     "riichi-spammer": (
         "Riichi on any tenpai with any wait, then never folds.",
