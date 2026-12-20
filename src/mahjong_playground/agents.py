@@ -278,13 +278,31 @@ class HeuristicAgent(Agent):
                 total += 5 if (low and high) else (8 if (low or high) else 10)
         return total
 
+    # -- overridable policy hooks (used by the Elo World personalities) --
+
+    def _threats(self, obs: Observation) -> list[int]:
+        """Opponents to defend against (default: those in riichi)."""
+        p = obs.player
+        return [q for q in range(4) if q != p and obs.riichi[q]]
+
+    def _defending(self, obs: Observation, threats: list[int], s_now: int) -> bool:
+        """Fold this turn? ``s_now`` is the shanten of the 14-tile hand."""
+        return bool(threats) and s_now - 1 >= self.fold_shanten and not obs.riichi[obs.player]
+
+    def _riichi_ok(self, obs: Observation) -> bool:
+        return True
+
+    def _pass_calls(self, obs: Observation, threats: list[int]) -> bool:
+        """Skip every call this window (default: whenever someone is in riichi)."""
+        return bool(threats)
+
     # -- decision --
 
     def act(self, obs: Observation, mask: int) -> int:
         if mask & WIN_BITS:
             return TSUMO if mask >> TSUMO & 1 else RON
         p = obs.player
-        threats = [q for q in range(4) if q != p and obs.riichi[q]]
+        threats = self._threats(obs)
         if obs.phase == CALL:
             return self._call(obs, mask, threats)
         if mask >> KYUUSHU & 1:
@@ -294,9 +312,9 @@ class HeuristicAgent(Agent):
         needed = 4 - len(obs.melds[p])
         closed = not obs.melds[p] or all(m[0] == 3 for m in obs.melds[p])  # only ankan
         s_now = shanten(c, k, needed)
-        defending = bool(threats) and s_now - 1 >= self.fold_shanten and not obs.riichi[p]
+        defending = self._defending(obs, threats, s_now)
 
-        if not defending and mask >> RIICHI & 1:
+        if not defending and mask >> RIICHI & 1 and self._riichi_ok(obs):
             return RIICHI
         if not defending:
             kan = self._kan(obs, mask, c, k, needed, s_now)
@@ -391,7 +409,7 @@ class HeuristicAgent(Agent):
         return None
 
     def _call(self, obs: Observation, mask: int, threats: list[int]) -> int:
-        if threats or not mask & ((1 << PON) | CHI_BITS):
+        if self._pass_calls(obs, threats) or not mask & ((1 << PON) | CHI_BITS):
             return PASS
         p = obs.player
         t = obs.call_tile
