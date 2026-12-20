@@ -29,6 +29,7 @@ class Table:
         seed: int = 0,
         first_wall: list[int] | None = None,
         auto_forced: bool = True,
+        tracker=None,
     ) -> None:
         if len(agents) != 4:
             raise ValueError("need 4 agents")
@@ -38,6 +39,7 @@ class Table:
         self.log = GameLog(seed, rules, first_wall=first_wall, agents=[a.name for a in agents])
         self.obs = [Observation(self.game.state, p) for p in range(4)]
         self.auto_forced = auto_forced
+        self.tracker = tracker  # optional stats.StatsTracker, fed every action
         self._listeners = [p for p in range(4) if _wants_events(self.agents[p])]
         self._window_choices: dict[int, int] = {}
         for p, a in enumerate(self.agents):
@@ -82,8 +84,13 @@ class Table:
         g = self.game
         st = g.state
         self.log.actions.append(p << 7 | a)
+        tr = self.tracker
+        if tr is not None:
+            tr.before(st, p, a)
         if not self._listeners:
-            g.step(p, a, validate=False)
+            r = g.step(p, a, validate=False)
+            if tr is not None:
+                tr.after(st, p, r)
             return
         if in_call:
             self._window_choices[p] = a
@@ -98,6 +105,8 @@ class Table:
         else:
             self._emit(("action", p, a))
             r = g.step(p, a, validate=False)
+        if tr is not None:
+            tr.after(st, p, r)
         if r is not None:
             self._emit(("round_end", -1, r))
             if not g.over:

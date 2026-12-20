@@ -31,6 +31,11 @@ DISCARD_BITS = (1 << 37) - 1
 CHI_BITS = (1 << CHI_LOW) | (1 << CHI_MID) | (1 << CHI_HIGH)
 _YAOCHUU = frozenset((0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33))
 
+try:  # optional C++ core: scores every discard (shanten + ukeire) in one call (#77)
+    from mahjong_core import discard_eval as _discard_eval
+except ImportError:  # pragma: no cover - depends on the optional build
+    _discard_eval = None
+
 
 def discard_type(a: int) -> int:
     """Tile type discarded by discard action ``a`` (0..36)."""
@@ -324,6 +329,10 @@ class HeuristicAgent(Agent):
         if len(discards) == 1:
             return discards[0]
         unseen = self._unseen(obs)
+        # native: shanten of every discard now, ukeire of the lowest-shanten ones (the usual
+        # ties); defending ties can include higher shanten and are fetched below
+        table = _discard_eval(c, needed, unseen, closed, -1 if not defending else 0) \
+            if _discard_eval else None  # fmt: skip
         best = None
         best_key = None
         info = [] if self.explain else None
@@ -332,7 +341,7 @@ class HeuristicAgent(Agent):
             s, w = TYPE_SUIT[t], TYPE_WEIGHT[t]
             c[t] -= 1
             k[s] -= w
-            sh = shanten(c, k, needed)
+            sh = table[0][t] if table else shanten(c, k, needed)
             danger = self._danger(obs, t, threats, unseen) if threats else 0
             key = (danger, sh, 0, self._value(obs, t, a)) if defending else (sh, 0, 0, 0)
             c[t] += 1
@@ -346,13 +355,21 @@ class HeuristicAgent(Agent):
                 best.append(cand)
         if len(best) > 1:  # tie-break by ukeire, then by tile value
             ranked = []
+            if table and any(table[1][t] < 0 for _k, _a, t, _s, _d in best):
+                want = 0
+                for _k, _a, t, _s, _d in best:
+                    want |= 1 << t
+                table = _discard_eval(c, needed, unseen, closed, want)
             for key, a, t, sh, _danger in best:
-                s, w = TYPE_SUIT[t], TYPE_WEIGHT[t]
-                c[t] -= 1
-                k[s] -= w
-                uk = self._ukeire(c, k, needed, sh, unseen, closed) if sh >= 0 else 0
-                c[t] += 1
-                k[s] += w
+                if table:
+                    uk = table[1][t]
+                else:
+                    s, w = TYPE_SUIT[t], TYPE_WEIGHT[t]
+                    c[t] -= 1
+                    k[s] -= w
+                    uk = self._ukeire(c, k, needed, sh, unseen, closed) if sh >= 0 else 0
+                    c[t] += 1
+                    k[s] += w
                 ranked.append(((key[0], key[1], -uk, self._value(obs, t, a)), a, uk))
             ranked.sort()
             choice = ranked[0][1]

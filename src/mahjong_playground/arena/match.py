@@ -23,7 +23,7 @@ from multiprocessing import get_context
 from ..config import DEFAULT_RULES, RuleConfig
 from ..rng import SplitMix64
 from ..runner import Table
-from ..stats import game_stats
+from ..stats import StatsTracker
 from . import registry
 
 Job = tuple[tuple[str, str, str, str], int]  # (seat names, seed)
@@ -68,9 +68,10 @@ def play_job(job: Job, rules: RuleConfig = DEFAULT_RULES) -> dict:
     """Play one game; returns a JSON-friendly record."""
     seats, seed = job
     agents = [registry.make(n, (seed * 4 + p) & 0xFFFFFFFF) for p, n in enumerate(seats)]
-    t = Table(agents, rules, seed)
-    log = t.play()
-    rows = game_stats(log)
+    tracker = StatsTracker(seats)
+    t = Table(agents, rules, seed, tracker=tracker)
+    t.play()
+    rows = tracker.finish(t.game)
     return {
         "seats": list(seats),
         "seed": seed,
