@@ -98,7 +98,9 @@ assert GameLog.load("game.json").replay().scores == game.scores
 Games from Tenhou, Mahjong Soul and Riichi City import from **tenhou.net/6 JSON**, the
 format their community tools export. **mjai** logs (Mortal's format, used by the public
 Tenhou Houou corpora) import with `mahjong_playground.importers.mjai.import_mjai`; see
-behaviour cloning below.
+behaviour cloning below. `mahjong_playground.mjai.export_log` writes any game back out as
+mjai, and `MjaiAgent` seats an mjai bot (Mortal and friends) at our table: it feeds the
+bot the events its seat may see and maps its reactions back to actions.
 
 - **Mahjong Soul**: [tensoul](https://github.com/Equim-chan/tensoul) /
   [tensoul-py](https://github.com/ssttkkl/tensoul-py) (log in, give the `paipu=` id), or
