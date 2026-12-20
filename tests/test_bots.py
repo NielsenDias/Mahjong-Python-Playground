@@ -29,3 +29,19 @@ def test_never_win_never_wins():
         for p, s in enumerate(rec["seats"]):
             if s == "never-win":
                 assert rec["stats"][p]["wins"] == 0
+
+
+def test_toitoi_shanten():
+    from mahjong_playground.arena.bots.tier3 import toitoi_shanten
+
+    c = [0] * 34
+    for t in (0, 9, 18, 27):
+        c[t] = 3
+    c[31] = 2
+    assert toitoi_shanten(c, 4) == -1  # complete
+    c[31] = 1
+    assert toitoi_shanten(c, 4) == 0  # tanki wait
+    c = [0] * 34
+    for t in range(13):
+        c[t] = 1
+    assert toitoi_shanten(c, 4) == 4 * 2 + 1 - 1
