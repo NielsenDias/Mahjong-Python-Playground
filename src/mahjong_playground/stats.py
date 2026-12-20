@@ -34,32 +34,35 @@ def yaku_name(y: str) -> str:
     return head if head and tail.isdigit() else y
 
 
-def game_stats(log: GameLog) -> list[dict]:
-    """Replay one log and return a stats dict per seat.
+class StatsTracker:
+    """Per-seat counters fed action by action (live from :class:`~.runner.Table` or by
+    replaying a log): call :meth:`before` and :meth:`after` around every ``step``."""
 
-    Besides the :data:`FIELDS` counters each row has the :data:`EXTRA` counters and a
-    ``yaku`` dict (grouped yaku name -> winning hands containing it).
-    """
-    g = log.new_game()
-    st = g.state
-    rows = [{"agent": (log.agents[p] if p < len(log.agents) else f"seat{p}"), "seat": p,
-             "rounds": 0, "wins": 0, "tsumo": 0, "deal_ins": 0, "riichi": 0, "called_rounds": 0,
-             "win_points": 0, **dict.fromkeys(EXTRA, 0), "yaku": {}} for p in range(4)]  # fmt: skip
-    called = [False] * 4
-    riichi = [False] * 4
-    for x in log.actions:
-        p, a = x >> 7, x & 127
-        melds_before = len(st.melds[p]) if a in CALLS else -1
-        dealer = st.dealer
-        turns = [len(d) for d in st.discards]
-        r = g.step(p, a)
+    __slots__ = ("rows", "called", "riichi", "_melds", "_dealer", "_turns")
+
+    def __init__(self, names) -> None:
+        self.rows = [{"agent": names[p] if p < len(names) else f"seat{p}", "seat": p,
+                      "rounds": 0, "wins": 0, "tsumo": 0, "deal_ins": 0, "riichi": 0,
+                      "called_rounds": 0, "win_points": 0, **dict.fromkeys(EXTRA, 0),
+                      "yaku": {}} for p in range(4)]  # fmt: skip
+        self.called = [False] * 4
+        self.riichi = [False] * 4
+
+    def before(self, st, p: int, a: int) -> None:
+        self._melds = len(st.melds[p]) if a in CALLS else -1
+        self._dealer = st.dealer
+        self._turns = [len(d) for d in st.discards]
+
+    def after(self, st, p: int, r) -> None:
+        rows, called, riichi = self.rows, self.called, self.riichi
         if r is None:
-            if melds_before >= 0 and len(st.melds[p]) > melds_before:
+            if self._melds >= 0 and len(st.melds[p]) > self._melds:
                 called[p] = True
             for q in range(4):  # a declaration counts once it is accepted
                 if st.riichi[q]:
                     riichi[q] = True
-            continue
+            return
+        dealer, turns = self._dealer, self._turns
         for q in range(4):
             row = rows[q]
             row["rounds"] += 1
@@ -96,14 +99,32 @@ def game_stats(log: GameLog) -> list[dict]:
             for q in range(4):
                 rows[q]["draws"] += 1
                 rows[q]["tenpai_draws"] += q in r.tenpai
-        called = [False] * 4
-        riichi = [False] * 4
-    if g.over:
-        for q in range(4):
-            rows[q]["rank"] = g.ranking.index(q) + 1
-            rows[q]["points"] = g.final_points[q]
-            rows[q]["busted"] = int(st.scores[q] < 0)
-    return rows
+        self.called = [False] * 4
+        self.riichi = [False] * 4
+
+    def finish(self, g) -> list[dict]:
+        if g.over:
+            for q in range(4):
+                self.rows[q]["rank"] = g.ranking.index(q) + 1
+                self.rows[q]["points"] = g.final_points[q]
+                self.rows[q]["busted"] = int(g.state.scores[q] < 0)
+        return self.rows
+
+
+def game_stats(log: GameLog) -> list[dict]:
+    """Replay one log and return a stats dict per seat.
+
+    Besides the :data:`FIELDS` counters each row has the :data:`EXTRA` counters and a
+    ``yaku`` dict (grouped yaku name -> winning hands containing it).
+    """
+    g = log.new_game()
+    st = g.state
+    tr = StatsTracker(log.agents)
+    for x in log.actions:
+        p, a = x >> 7, x & 127
+        tr.before(st, p, a)
+        tr.after(st, p, g.step(p, a))
+    return tr.finish(g)
 
 
 _COUNTERS = ("rounds", "wins", "tsumo", "deal_ins", "riichi", "called_rounds", "win_points")

@@ -253,3 +253,19 @@ def test_interpreter_exit_with_scorer_is_clean():
 
     code = "import mahjong_core as c; c.set_scorer(lambda *a: None); c.set_scorer(print)"
     assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 0
+
+
+def test_heuristic_native_discard_eval_identical(monkeypatch):
+    """The C++ discard table must not change a single heuristic decision (#77)."""
+    import mahjong_playground.agents as ag
+    from mahjong_playground.arena.match import play_job
+    from mahjong_playground.config import RuleConfig
+
+    if ag._discard_eval is None:
+        pytest.skip("native core not built")
+    rules = RuleConfig(game_length="tonpuusen")
+    jobs = [(("heuristic", "baseline", "genbutsu-purist", "coward"), s) for s in range(12)]
+    fast = [play_job(j, rules) for j in jobs]
+    monkeypatch.setattr(ag, "_discard_eval", None)
+    slow = [play_job(j, rules) for j in jobs]
+    assert fast == slow

@@ -4,6 +4,7 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/function.h>
 #include <nanobind/stl/optional.h>
+#include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
@@ -286,6 +287,71 @@ NB_MODULE(mahjong_core, m) {
     load_counts(c, cc, keys);
     return mj::shanten(cc, keys, melds_needed);
   });
+  m.def(
+      "discard_eval",
+      [](const std::vector<int>& c, int melds_needed, const std::vector<int>& unseen,
+         bool closed, int64_t want) {
+        // For every held type t: shanten after discarding t, and the ukeire of that hand
+        // (unseen tiles of the neighbour/yaochuu candidates that lower it; 0 if complete).
+        // Mirrors HeuristicAgent._ukeire exactly. Returns (shanten[34], ukeire[34]),
+        // 99 / -1 for types not held. ``want``: bit t = compute ukeire after discarding t;
+        // -1 = for the types with the lowest shanten (others stay -1).
+        mj::init_tables();
+        if (melds_needed < 0 || melds_needed > 4) throw std::invalid_argument("melds_needed");
+        if (unseen.size() != 34) throw std::invalid_argument("need 34 unseen counts");
+        uint8_t cc[34];
+        int keys[4];
+        load_counts(c, cc, keys);
+        static const bool YAOCHUU[34] = {1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1,
+                                         1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1};
+        std::vector<int> sh(34, 99), uk(34, -1);
+        int lo = 99;
+        for (int t = 0; t < 34; t++) {
+          if (!cc[t]) continue;
+          const int st = mj::TYPE_SUIT[t], wt = mj::TYPE_WEIGHT[t];
+          cc[t]--;
+          keys[st] -= wt;
+          sh[t] = mj::shanten(cc, keys, melds_needed);
+          if (sh[t] < lo) lo = sh[t];
+          cc[t]++;
+          keys[st] += wt;
+        }
+        for (int t = 0; t < 34; t++) {
+          if (!cc[t] || (want >= 0 ? !((want >> t) & 1) : sh[t] != lo)) continue;
+          const int st = mj::TYPE_SUIT[t], wt = mj::TYPE_WEIGHT[t];
+          cc[t]--;
+          keys[st] -= wt;
+          const int s0 = sh[t];
+          int n = 0;
+          if (s0 >= 0) {
+            bool cand[34] = {};
+            for (int u = 0; u < 34; u++) {
+              if (!cc[u]) continue;
+              cand[u] = true;
+              if (u < 27) {
+                const int r = u % 9;
+                for (int d = -2; d <= 2; d++)
+                  if (d && r + d >= 0 && r + d <= 8) cand[u + d] = true;
+              }
+            }
+            for (int u = 0; u < 34; u++) {
+              if (!(cand[u] || (closed && YAOCHUU[u])) || !unseen[u] || cc[u] >= 4) continue;
+              const int su = mj::TYPE_SUIT[u], wu = mj::TYPE_WEIGHT[u];
+              cc[u]++;
+              keys[su] += wu;
+              if (mj::shanten(cc, keys, melds_needed) < s0) n += unseen[u];
+              cc[u]--;
+              keys[su] -= wu;
+            }
+          }
+          uk[t] = n;
+          cc[t]++;
+          keys[st] += wt;
+        }
+        return std::make_pair(sh, uk);
+      },
+      nb::arg("counts"), nb::arg("melds_needed"), nb::arg("unseen"), nb::arg("closed"),
+      nb::arg("want") = -1);
   m.def("is_agari", [](const std::vector<int>& c, bool closed) {
     mj::init_tables();
     uint8_t cc[34];
