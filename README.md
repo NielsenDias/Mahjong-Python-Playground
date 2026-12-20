@@ -129,13 +129,15 @@ uv pip install -e '.[train]' --index-url https://download.pytorch.org/whl/cpu \
     --extra-index-url https://pypi.org/simple      # CPU torch; needs the C++ core too
 mahjong-train --updates 500 -o runs/ppo1           # self-play PPO, all seats share the policy
 mahjong-train --resume runs/ppo1/last.pt --updates 500 -o runs/ppo1
+mahjong-train --bots 3 --updates 500 -o runs/vsbots # learner vs three native heuristic bots
 mahjong-eloworld --bots ckpt:runs/ppo1/last.pt,heuristic,random --seeds 16 -o ew/
 ```
 
 `mahjong-train` runs PPO on the C++ vector env with a small residual 1-D conv net over the
 34 tile columns. Rewards are round score deltas plus Tenhou placement points at the end
 of the game. It writes `log.csv`, periodic checkpoints and duplicate evaluations against
-`--eval-opponents`. Every option is a flag (`mahjong-train -h`). Any checkpoint can be a
+`--eval-opponents`. `--bots N` puts N native heuristic bots at every table (random seats
+each game); they play inside C++, so the env stays fast. Every option is a flag (`mahjong-train -h`). Any checkpoint can be a
 bot in the arena or evaluate as `ckpt:PATH` (greedy) or `ckpt:PATH?sample`. Memory use is
 about `envs x steps x 7 KB` for the rollout (~56 MB by default). On CPU expect ~2k
 steps/s.

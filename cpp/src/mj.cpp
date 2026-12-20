@@ -3,6 +3,7 @@
 #include "mj.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -1281,11 +1282,263 @@ void encode(const GameState& st, int p, bool oracle, float* out) {
 }
 
 // =====================================================================================
+// Native heuristic bot (agents.py HeuristicAgent)
+// =====================================================================================
+
+static const bool YAOCHUU_T[34] = {1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1,
+                                   1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1};
+
+int ukeire_after(uint8_t* c, int* keys, int needed, const int* unseen, bool closed, int s0) {
+  if (s0 < 0) return 0;
+  bool cand[34] = {};
+  for (int u = 0; u < 34; u++) {
+    if (!c[u]) continue;
+    cand[u] = true;
+    if (u < 27) {
+      const int r = u % 9;
+      for (int d = -2; d <= 2; d++)
+        if (d && r + d >= 0 && r + d <= 8) cand[u + d] = true;
+    }
+  }
+  int n = 0;
+  for (int u = 0; u < 34; u++) {
+    if (!(cand[u] || (closed && YAOCHUU_T[u])) || !unseen[u] || c[u] >= 4) continue;
+    const int su = TYPE_SUIT[u], wu = TYPE_WEIGHT[u];
+    c[u]++;
+    keys[su] += wu;
+    if (shanten(c, keys, needed) < s0) n += unseen[u];
+    c[u]--;
+    keys[su] -= wu;
+  }
+  return n;
+}
+
+namespace {
+
+struct HView {
+  const GameState& st;
+  int p, seat_wind;
+  bool yakuhai(int t) const {
+    return t >= 31 || t == 27 + seat_wind || t == 27 + st.round_wind;
+  }
+  bool has_yaku_meld() const {
+    for (int i = 0; i < st.nmelds[p]; i++) {
+      const Meld& m = st.melds[p][i];
+      if (m.kind != M_CHI && yakuhai(m.t)) return true;
+    }
+    return false;
+  }
+  void unseen(int* u) const {
+    for (int t = 0; t < 34; t++) u[t] = 4 - st.counts[p][t];
+    for (int q = 0; q < 4; q++) {
+      for (int i = 0; i < st.ndiscards[q]; i++) {
+        const int d = st.discards[q][i];
+        if (!(d & F_CALLED)) u[d & 63]--;
+      }
+      for (int i = 0; i < st.nmelds[q]; i++) {
+        int ts[4], n;
+        meld_types(st.melds[q][i].kind, st.melds[q][i].t, ts, n);
+        for (int j = 0; j < n; j++) u[ts[j]]--;
+      }
+    }
+    for (int i = 0; i < st.num_dora; i++) u[st.dora_indicator(i) >> 2]--;
+  }
+  int value(int t, int a) const {
+    int v;
+    if (t >= 27)
+      v = yakuhai(t) ? 2 : 0;
+    else if (YAOCHUU_T[t])
+      v = 1;
+    else if (t % 9 == 1 || t % 9 == 7)
+      v = 3;
+    else
+      v = 4;
+    if (a >= DISCARD_AKA) v += 5;
+    for (int i = 0; i < st.num_dora; i++)
+      if (dora_of(st.dora_indicator(i) >> 2) == t) v += 5;
+    return v;
+  }
+  int danger(int t, const int* threats, int nthreats, const int* u) const {
+    int total = 0;
+    for (int k = 0; k < nthreats; k++) {
+      const int q = threats[k];
+      uint64_t pond = 0;
+      for (int i = 0; i < st.ndiscards[q]; i++) pond |= tbit(st.discards[q][i] & 63);
+      if ((pond >> t) & 1) continue;
+      if (t >= 27) {
+        total += u[t] <= 1 ? 1 : 3;
+        continue;
+      }
+      const int r = t % 9;
+      const bool low = r >= 3 && ((pond >> (t - 3)) & 1);
+      const bool high = r <= 5 && ((pond >> (t + 3)) & 1);
+      if (r == 0 || r == 8)
+        total += (low || high) ? 2 : 6;
+      else if (r == 1 || r == 2 || r == 6 || r == 7)
+        total += (low || high) ? 4 : 8;
+      else
+        total += (low && high) ? 5 : ((low || high) ? 8 : 10);
+    }
+    return total;
+  }
+};
+
+inline int discard_type(int a) { return a < DISCARD_AKA ? a : FIVES[a - DISCARD_AKA]; }
+
+int heuristic_call(const HView& v, Mask mask, int nthreats) {
+  const Mask chi_bits = bit(CHI_LOW) | bit(CHI_MID) | bit(CHI_HIGH);
+  if (nthreats || !(mask & (bit(PON) | chi_bits))) return PASS;
+  const GameState& st = v.st;
+  const int p = v.p, t = st.window_tile;
+  uint8_t c[34];
+  int k[4];
+  std::memcpy(c, st.counts[p], 34);
+  std::memcpy(k, st.keys[p], sizeof k);
+  const int needed = 4 - st.nmelds[p];
+  const int s_now = shanten(c, k, needed);
+  const bool has_yaku = v.has_yaku_meld();
+  if ((mask >> PON) & 1) {
+    if (v.yakuhai(t) && c[t] >= 2) return PON;
+    if (has_yaku) {
+      const int s = TYPE_SUIT[t], w = TYPE_WEIGHT[t];
+      c[t] -= 2;
+      k[s] -= 2 * w;
+      const int sh = shanten(c, k, needed - 1);
+      c[t] += 2;
+      k[s] += 2 * w;
+      if (sh < s_now) return PON;
+    }
+  }
+  if (has_yaku && (mask & chi_bits)) {
+    for (int a = CHI_LOW; a <= CHI_HIGH; a++) {
+      if (!((mask >> a) & 1)) continue;
+      int x, y;
+      if (a == CHI_LOW) {
+        x = t + 1;
+        y = t + 2;
+      } else if (a == CHI_MID) {
+        x = t - 1;
+        y = t + 1;
+      } else {
+        x = t - 2;
+        y = t - 1;
+      }
+      c[x]--;
+      k[TYPE_SUIT[x]] -= TYPE_WEIGHT[x];
+      c[y]--;
+      k[TYPE_SUIT[y]] -= TYPE_WEIGHT[y];
+      const int sh = shanten(c, k, needed - 1);
+      c[x]++;
+      k[TYPE_SUIT[x]] += TYPE_WEIGHT[x];
+      c[y]++;
+      k[TYPE_SUIT[y]] += TYPE_WEIGHT[y];
+      if (sh < s_now) return a;
+    }
+  }
+  return PASS;
+}
+
+}  // namespace
+
+int heuristic_act(const GameState& st, int p, Mask mask) {
+  if (mask & (bit(TSUMO) | bit(RON))) return ((mask >> TSUMO) & 1) ? TSUMO : RON;
+  HView v{st, p, ((p - st.dealer) % 4 + 4) % 4};
+  int threats[3], nthreats = 0;
+  for (int q = 0; q < 4; q++)
+    if (q != p && st.riichi[q]) threats[nthreats++] = q;
+  if (st.phase == CALL) return heuristic_call(v, mask, nthreats);
+  if ((mask >> KYUUSHU) & 1) return KYUUSHU;
+  uint8_t c[34];
+  int k[4];
+  std::memcpy(c, st.counts[p], 34);
+  std::memcpy(k, st.keys[p], sizeof k);
+  const int needed = 4 - st.nmelds[p];
+  bool closed = true;
+  for (int i = 0; i < st.nmelds[p]; i++)
+    if (st.melds[p][i].kind != M_ANKAN) closed = false;
+  const int s_now = shanten(c, k, needed);
+  const bool defending = nthreats && s_now - 1 >= 1 && !st.riichi[p];
+  if (!defending && ((mask >> RIICHI) & 1)) return RIICHI;
+  if (!defending) {
+    for (int t = 0; t < 34; t++) {
+      if (!((mask >> (SELF_KAN + t)) & 1)) continue;
+      const int s = TYPE_SUIT[t], w = TYPE_WEIGHT[t];
+      int sh;
+      if (c[t] == 4) {
+        c[t] -= 4;
+        k[s] -= 4 * w;
+        sh = shanten(c, k, needed - 1);
+        c[t] += 4;
+        k[s] += 4 * w;
+      } else {
+        c[t] -= 1;
+        k[s] -= w;
+        sh = shanten(c, k, needed);
+        c[t] += 1;
+        k[s] += w;
+      }
+      if (sh <= s_now) return SELF_KAN + t;
+    }
+  }
+  int discards[37], nd = 0;
+  for (int a = 0; a < 37; a++)
+    if ((mask >> a) & 1) discards[nd++] = a;
+  if (nd == 1) return discards[0];
+  int u[34];
+  v.unseen(u);
+  struct Cand {
+    int key[4];
+    int a, t, sh;
+  };
+  Cand best[37];
+  int nb = 0;
+  for (int i = 0; i < nd; i++) {
+    const int a = discards[i], t = discard_type(a);
+    const int s = TYPE_SUIT[t], w = TYPE_WEIGHT[t];
+    c[t]--;
+    k[s] -= w;
+    const int sh = shanten(c, k, needed);
+    c[t]++;
+    k[s] += w;
+    Cand cd{{sh, 0, 0, 0}, a, t, sh};
+    if (defending) {
+      cd.key[0] = v.danger(t, threats, nthreats, u);
+      cd.key[1] = sh;
+      cd.key[3] = v.value(t, a);
+    }
+    if (nb == 0 || std::lexicographical_compare(cd.key, cd.key + 4, best[0].key,
+                                                best[0].key + 4)) {
+      best[0] = cd;
+      nb = 1;
+    } else if (std::equal(cd.key, cd.key + 4, best[0].key)) {
+      best[nb++] = cd;
+    }
+  }
+  if (nb == 1) return best[0].a;
+  int choice = -1, ck[5] = {0, 0, 0, 0, 0};
+  for (int i = 0; i < nb; i++) {
+    const Cand& cd = best[i];
+    const int s = TYPE_SUIT[cd.t], w = TYPE_WEIGHT[cd.t];
+    c[cd.t]--;
+    k[s] -= w;
+    const int uk = cd.sh >= 0 ? ukeire_after(c, k, needed, u, closed, cd.sh) : 0;
+    c[cd.t]++;
+    k[s] += w;
+    const int key[5] = {cd.key[0], cd.key[1], -uk, v.value(cd.t, cd.a), cd.a};
+    if (choice < 0 || std::lexicographical_compare(key, key + 5, ck, ck + 5)) {
+      choice = cd.a;
+      std::memcpy(ck, key, sizeof ck);
+    }
+  }
+  return choice;
+}
+
+// =====================================================================================
 // VecEnv (env.py)
 // =====================================================================================
 
 VecEnv::VecEnv(int k, const Rules& r, const RewardConfig& rw, uint64_t seed, bool oracle_,
-               bool round_episode_)
+               bool round_episode_, int bots_)
     : num_envs(k),
       size(obs_size(oracle_)),
       oracle(oracle_),
@@ -1300,7 +1553,11 @@ VecEnv::VecEnv(int k, const Rules& r, const RewardConfig& rw, uint64_t seed, boo
       mask((size_t)k * NUM_ACTIONS),
       seat(k),
       rewards((size_t)k * 4),
-      done(k) {
+      done(k),
+      bots(bots_),
+      seat_rng(seed ^ 0x9E3779B97F4A7C15ULL),
+      bot_mask((size_t)k * 4) {
+  if (bots < 0 || bots > 3) throw std::invalid_argument("bots: 0..3");
   init_tables();
   games.reserve(k);
   for (int i = 0; i < k; i++) games.emplace_back(r, 0);
@@ -1309,6 +1566,13 @@ VecEnv::VecEnv(int k, const Rules& r, const RewardConfig& rw, uint64_t seed, boo
 void VecEnv::reset_env(int i) {
   games[i].reset(next_seed++);
   done_flag[i] = false;
+  uint8_t* bm = &bot_mask[(size_t)i * 4];
+  for (int q = 0; q < 4; q++) bm[q] = 0;
+  if (bots) {
+    uint8_t seats[4] = {0, 1, 2, 3};
+    seat_rng.shuffle(seats, 4);
+    for (int j = 0; j < bots; j++) bm[seats[j]] = 1;
+  }
   int buf[4];
   games[i].state.to_act(buf);
   current[i] = buf[0];
@@ -1328,7 +1592,57 @@ void VecEnv::write(int i) {
 void VecEnv::reset() {
   for (int i = 0; i < num_envs; i++) {
     reset_env(i);
+    if (bots) {
+      double scratch[4] = {0.0, 0.0, 0.0, 0.0};
+      advance(i, scratch);
+    }
     write(i);
+  }
+}
+
+bool VecEnv::apply(int i, int p, int a, double* r) {
+  Game& g = games[i];
+  if (!g.step(p, a, false)) return false;
+  const RoundResult& res = g.history.back().result;
+  const double w = reward.round_delta / 1000.0;
+  if (w != 0.0)
+    for (int q = 0; q < 4; q++) r[q] += res.deltas[q] * w;
+  if (round_episode) return true;
+  if (!g.over) return false;
+  for (int q = 0; q < 4; q++) {
+    double gq = 0.0;
+    if (reward.final_points != 0.0) gq += reward.final_points * g.final_points[q];
+    if (reward.use_placement) {
+      int rank = 0;
+      while (g.ranking[rank] != q) rank++;
+      gq += reward.placement[rank];
+    }
+    r[q] += gq;
+  }
+  return true;
+}
+
+bool VecEnv::advance(int i, double* r) {
+  // Play bot seats until a learner decides. Rewards up to the first episode end go to
+  // ``r`` (returns true if that end happened); rewards of a following episode before
+  // the learner's first decision are dropped, like for any seat that has not acted yet.
+  double scratch[4] = {0.0, 0.0, 0.0, 0.0};
+  double* acc = r;
+  bool ended = false;
+  int buf[4];
+  for (;;) {
+    games[i].state.to_act(buf);
+    current[i] = buf[0];
+    if (!bot_mask[(size_t)i * 4 + current[i]]) return ended;
+    GameState& st = games[i].state;
+    const int p = current[i];
+    const int a = heuristic_act(st, p, st.legal_actions(p));
+    if (apply(i, p, a, acc)) {
+      if (acc == r) ended = true;
+      acc = scratch;
+      episodes++;
+      reset_env(i);
+    }
   }
 }
 
@@ -1338,44 +1652,22 @@ void VecEnv::step(const int64_t* actions) {
     if (a64 < 0 || a64 >= NUM_ACTIONS || !((legal[i] >> a64) & 1))
       throw std::invalid_argument("illegal action " + std::to_string(a64) + " in env " +
                                   std::to_string(i));
-    const int a = (int)a64;
-    Game& g = games[i];
-    int p = current[i];
-    bool ended = g.step(p, a, false);
     double r[4] = {0.0, 0.0, 0.0, 0.0};
+    bool ended = apply(i, current[i], (int)a64, r);
     if (ended) {
-      const RoundResult& res = g.history.back().result;
-      double w = reward.round_delta / 1000.0;
-      if (w != 0.0)
-        for (int q = 0; q < 4; q++) r[q] = res.deltas[q] * w;
-      if (round_episode) {
-        done_flag[i] = true;
-      } else {
-        done_flag[i] = g.over;
-        if (g.over) {
-          for (int q = 0; q < 4; q++) {
-            double gq = 0.0;
-            if (reward.final_points != 0.0) gq += reward.final_points * g.final_points[q];
-            if (reward.use_placement) {
-              int rank = 0;
-              while (g.ranking[rank] != q) rank++;
-              gq += reward.placement[rank];
-            }
-            r[q] = r[q] + gq;
-          }
-        }
-      }
-    }
-    for (int q = 0; q < 4; q++) rewards[(size_t)i * 4 + q] = (float)(0.0 + r[q]);
-    done[i] = done_flag[i];
-    if (done_flag[i]) {
       episodes++;
       reset_env(i);
-    } else {
+    }
+    if (bots) {
+      double scratch[4] = {0.0, 0.0, 0.0, 0.0};
+      if (advance(i, ended ? scratch : r)) ended = true;
+    } else if (!ended) {
       int buf[4];
-      g.state.to_act(buf);
+      games[i].state.to_act(buf);
       current[i] = buf[0];
     }
+    for (int q = 0; q < 4; q++) rewards[(size_t)i * 4 + q] = (float)(0.0 + r[q]);
+    done[i] = ended;
     write(i);
   }
 }

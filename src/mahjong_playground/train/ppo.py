@@ -6,7 +6,8 @@ its next decision, and its successor is that seat's next decision. A seat's last
 transition of a rollout has no successor yet; it is carried into the next rollout and
 trained there (GAE is truncated at the rollout edge and bootstrapped with the value of
 the carried state). Forced decisions (one legal action) stay in the trajectories but
-are left out of the loss.
+are left out of the loss. With ``--bots N`` N random seats per table are played by the
+native heuristic bot instead; they never produce transitions.
 
     mahjong-train --updates 500 -o runs/ppo1
     mahjong-train --resume runs/ppo1/last.pt --updates 1000 -o runs/ppo1
@@ -58,6 +59,7 @@ class PPOConfig:
     eval_seeds: int = 8
     eval_workers: int = 2
     eval_opponents: str = "heuristic,random"
+    bots: int = 0  # seats per table played by the native heuristic (0 = pure self-play)
 
 
 class Rollout:
@@ -181,7 +183,8 @@ def train(cfg: PPOConfig, out: str, resume: str | None = None, log=None) -> Poli
     opt = torch.optim.Adam(model.parameters(), lr=cfg.lr, eps=1e-5)
     reward = RewardConfig(round_delta=cfg.round_delta,
                           placement=TENHOU_PLACEMENT if cfg.placement else None)  # fmt: skip
-    venv = NativeVectorEnv(cfg.envs, _rules(cfg), reward, seed=cfg.seed + 7919 * start)
+    venv = NativeVectorEnv(cfg.envs, _rules(cfg), reward, seed=cfg.seed + 7919 * start,
+                           bots=cfg.bots)  # fmt: skip
     obs, mask, seat = venv.reset()
     K, T = cfg.envs, cfg.steps
     buf = Rollout(K, T, venv.obs_size)

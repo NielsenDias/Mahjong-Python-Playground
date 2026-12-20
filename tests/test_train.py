@@ -97,3 +97,10 @@ def test_tiny_training_run_and_resume(tmp_path):
           "--threads", "1", "--save-every", "0", "--eval-every", "0", "--tonpuusen",
           "--resume", str(out / "last.pt"), "-o", str(out)])  # fmt: skip
     assert load_checkpoint(str(out / "last.pt"))[1]["update"] == 3
+
+
+def test_training_against_native_bots(tmp_path):
+    cfg = PPOConfig(envs=4, steps=16, updates=1, minibatch=32, channels=8, blocks=1, hidden=16,
+                    threads=1, save_every=0, eval_every=0, tonpuusen=True, bots=3)  # fmt: skip
+    train(cfg, str(tmp_path / "run"), log=lambda *_: None)
+    assert (tmp_path / "run" / "last.pt").exists()
