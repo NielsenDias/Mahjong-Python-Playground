@@ -18,7 +18,7 @@ import time
 
 from ..config import RuleConfig
 from .blurbs import BLURBS
-from .match import Job, run
+from .match import Job, iter_records, job_key, rules_key, run
 from .registry import BOTS, resolve
 
 REF = "baseline"
@@ -41,39 +41,61 @@ def _pct(a, b):
     return a / b if b else 0.0
 
 
-def profile(records: list[dict], bot: str, ref: str = REF) -> dict:
-    """Aggregate ``bot``'s seats (the reference only counts in all-reference games)."""
-    acc: dict = {"games": 0, "ranks": [0, 0, 0, 0], "points": [], "yaku": {}, "opp_points": []}
+def _new_acc() -> dict:
+    return {"games": 0, "ranks": [0, 0, 0, 0], "points": [], "yaku": {}, "opp_points": []}
+
+
+def accumulate(records, bots: list[str], ref: str = REF) -> dict[str, dict]:
+    """Stream records into per-bot accumulators (the reference only counts in
+    all-reference games). Pass the result's entries to :func:`finish`."""
+    accs = {b: _new_acc() for b in bots}
     for rec in records:
         seats = rec["seats"]
-        if bot == ref:
-            if any(s != ref for s in seats):
-                continue
-            mine = range(4)
+        if all(s == ref for s in seats):
+            mine = [(ref, p) for p in range(4)]
         else:
-            mine = [p for p, s in enumerate(seats) if s == bot]
-            if not mine:
+            mine = [(s, p) for p, s in enumerate(seats) if s != ref]
+        for b, p in mine:
+            acc = accs.get(b)
+            if acc is None:
                 continue
-        for p in mine:
             acc["games"] += 1
             acc["ranks"][rec["ranking"].index(p)] += 1
             acc["points"].append(rec["points"][p])
-            if bot != ref:
-                others = [rec["points"][q] for q in range(4) if q != p]
-                acc["opp_points"].append(sum(others) / 3)
+            if b != ref:
+                acc["opp_points"].append(sum(rec["points"]) - rec["points"][p])
             for k, v in rec["stats"][p].items():
                 if k == "yaku":
                     for y, n in v.items():
                         acc["yaku"][y] = acc["yaku"].get(y, 0) + n
                 else:
                     acc[k] = acc.get(k, 0) + v
+    return accs
+
+
+def profile(records: list[dict], bot: str, ref: str = REF) -> dict:
+    """Profile one bot from in-memory records."""
+    return finish(accumulate(records, [bot], ref)[bot])
+
+
+def finish(acc: dict) -> dict:
     n, r = max(acc["games"], 1), max(acc.get("rounds", 0), 1)
     w, d = acc.get("wins", 0), acc.get("deal_ins", 0)
     g = acc.get
     pts = acc["points"]
     mean = sum(pts) / n
     sd = math.sqrt(sum((x - mean) ** 2 for x in pts) / n) if pts else 0.0
+    ar = sum((i + 1) * k for i, k in enumerate(acc["ranks"])) / n
+    rank_sd = math.sqrt(sum(k * (i + 1 - ar) ** 2 for i, k in enumerate(acc["ranks"])) / n)
+    z = 1.96  # 95% margins: games for placement/points, hands for rates
+    ci = {
+        "avg_rank": z * rank_sd / math.sqrt(n),
+        "avg_points": z * sd / math.sqrt(n),
+        "win": z * math.sqrt(w / r * (1 - w / r) / r),
+        "deal_in": z * math.sqrt(d / r * (1 - d / r) / r),
+    }
     m = {
+        "ci": ci,
         "games": acc["games"],
         "rounds": g("rounds", 0),
         "avg_rank": sum((i + 1) * k for i, k in enumerate(acc["ranks"])) / n,
@@ -103,7 +125,7 @@ def profile(records: list[dict], bot: str, ref: str = REF) -> dict:
         "yaku": {y: c / w for y, c in sorted(acc["yaku"].items(), key=lambda x: -x[1])}
                 if w else {},
         "points_hist": pts,
-        "opp_points": (sum(acc["opp_points"]) / len(acc["opp_points"])
+        "opp_points": (sum(acc["opp_points"]) / 3 / len(acc["opp_points"])
                        if acc["opp_points"] else None),
     }  # fmt: skip
     return m
@@ -317,7 +339,7 @@ def _bot_page(plt, name, m, ref, elo):
         fig.text(x, 0.815, fmt(m[key], kind), fontsize=20, color=INK)
         d = (m[key] - ref[key]) * good
         c = GOOD if d > 1e-9 else BAD if d < -1e-9 else MUTED
-        fig.text(x, 0.798, f"{lbl}", fontsize=8, color=MUTED)
+        fig.text(x, 0.798, f"{lbl}  (±{fmt(m['ci'][key], kind)})", fontsize=8, color=MUTED)
         fig.text(x, 0.785, f"{fmt_delta(m[key], ref[key], kind)} vs {REF}", fontsize=7.5,
                  color=c)  # fmt: skip
 
@@ -481,21 +503,29 @@ def main(argv=None) -> int:
     os.makedirs(args.out, exist_ok=True)
     t0 = time.time()
 
+    tty = sys.stderr.isatty()
+
     def progress(done, total):
+        if not tty and done % 1000 and done != total:
+            return
         el = time.time() - t0
         eta = el / done * (total - done) if done else 0
-        print(f"\r{done}/{total} games  {el:.0f}s  eta {eta:.0f}s ", end="", file=sys.stderr)
+        print(f"\r{done}/{total} games  {el:.0f}s  eta {eta:.0f}s ", end="" if tty else "\n",
+              file=sys.stderr, flush=True)  # fmt: skip
 
-    records = run(jobs, rules, workers=args.workers,
-                  cache=os.path.join(args.out, "games.jsonl"), progress=progress)  # fmt: skip
+    cache = os.path.join(args.out, "games.jsonl")
+    run(jobs, rules, workers=args.workers, cache=cache, progress=progress, keep=False)
     print(file=sys.stderr)
-    profs = {b: profile(records, b, REF) for b in bots}
+    rk = rules_key(rules)
+    keys = {job_key(j, rk) for j in jobs}
+    accs = accumulate(iter_records(cache, keys), bots, REF)
+    profs = {b: finish(a) for b, a in accs.items()}
     with open(os.path.join(args.out, "profiles.json"), "w") as f:
         json.dump({b: {k: v for k, v in m.items() if k != "points_hist"}
                    for b, m in profs.items()}, f, indent=1)  # fmt: skip
     pdf = os.path.join(args.out, "profiles.pdf")
     write_pdf(pdf, profs, REF, load_elos(args.elo))
-    print(f"{len(records)} games in {time.time() - t0:.0f}s -> {pdf}")
+    print(f"{len(keys)} games in {time.time() - t0:.0f}s -> {pdf}")
     return 0
 
 
