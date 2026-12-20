@@ -125,7 +125,14 @@ class NativeGame:
 
 
 class NativeVectorEnv:
-    """C++ :class:`~.env.VectorEnv` (no opponent seats: every seat is a learner)."""
+    """C++ :class:`~.env.VectorEnv`.
+
+    ``bots``: number of seats per table (0-3, re-drawn at random every episode) played by
+    the native heuristic bot (decision-identical to :class:`~.agents.HeuristicAgent`).
+    Their decisions never surface: ``seat`` is always a learner seat, and ``bot_mask``
+    (K, 4) says which seats are bots in the current episode. Rewards are still reported
+    for all four seats.
+    """
 
     def __init__(
         self,
@@ -135,6 +142,7 @@ class NativeVectorEnv:
         seed: int = 0,
         oracle: bool = False,
         episode: str = "game",
+        bots: int = 0,
     ) -> None:
         core = _require()
         if episode not in ("game", "round"):
@@ -144,7 +152,7 @@ class NativeVectorEnv:
         self._v = core.VecEnv(
             num_envs, make_rules(rules), seed & MASK64, oracle, episode == "round",
             reward.round_delta, reward.final_points,
-            list(reward.placement) if reward.placement is not None else None,
+            list(reward.placement) if reward.placement is not None else None, bots,
         )  # fmt: skip
         self.obs_size = self._v.obs_size
         # zero-copy views of the C++ buffers (valid for the lifetime of this object)
@@ -153,6 +161,7 @@ class NativeVectorEnv:
         self.seat = self._v.seat
         self.rewards = self._v.rewards
         self.done = self._v.done
+        self.bot_mask = self._v.bot_mask
 
     @property
     def episodes(self) -> int:

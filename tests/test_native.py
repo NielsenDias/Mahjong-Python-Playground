@@ -269,3 +269,49 @@ def test_heuristic_native_discard_eval_identical(monkeypatch):
     monkeypatch.setattr(ag, "_discard_eval", None)
     slow = [play_job(j, rules) for j in jobs]
     assert fast == slow
+
+
+def test_native_heuristic_matches_python():
+    """mahjong_core.heuristic_act == HeuristicAgent, decision for decision (#76)."""
+    from mahjong_playground.agents import HeuristicAgent
+    from mahjong_playground.game import Game
+    from mahjong_playground.native import NativeGame
+    from mahjong_playground.observation import Observation
+
+    rules = RuleConfig(game_length="tonpuusen")
+    total = 0
+    for seed in range(6):
+        g, ng = Game(rules, seed), NativeGame(rules, seed)
+        agents = [HeuristicAgent() for _ in range(4)]
+        obs = [Observation(g.state, p) for p in range(4)]
+        while not g.over:
+            for p in g.to_act():
+                mask = g.legal_actions(p)
+                a = agents[p].act(obs[p], mask)
+                if mask & (mask - 1):
+                    total += 1
+                    assert core.heuristic_act(ng.state, p) == a, (seed, p)
+                g.step(p, a)
+                ng.step(p, a)
+    assert total > 1000
+
+
+def test_vector_env_bot_seats():
+    from mahjong_playground.native import NativeVectorEnv
+
+    rules = RuleConfig(game_length="tonpuusen")
+    rng = np.random.default_rng(0)
+    for bots in (1, 3):
+        env = NativeVectorEnv(16, rules, seed=3, bots=bots)
+        obs, mask, seat = env.reset()
+        ended = 0
+        for _ in range(600):
+            assert env.bot_mask.sum(1).tolist() == [bots] * 16
+            assert not env.bot_mask[np.arange(16), seat].any()
+            assert mask.any(1).all()
+            a = (rng.random(mask.shape) * mask).argmax(1)
+            obs, mask, seat, rew, done = env.step(a)
+            for i in np.nonzero(done)[0]:
+                ended += 1
+                assert abs(rew[i].sum()) < 1e-5  # placement rewards are zero-sum
+        assert ended > 0

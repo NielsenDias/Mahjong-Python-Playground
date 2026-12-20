@@ -248,6 +248,12 @@ struct RewardConfig {
   double placement[4] = {0.9, 0.45, 0.0, -1.35};
 };
 
+// --- native bots (agents.py) ------------------------------------------------------------
+// HeuristicAgent, decision for decision (fold_shanten = 1, default hooks).
+int heuristic_act(const GameState& st, int p, Mask mask);
+// Shanten after each discard / ukeire of the hand after discarding t (agents.py _ukeire).
+int ukeire_after(uint8_t* c, int* keys, int needed, const int* unseen, bool closed, int s0);
+
 // --- vectorized env (env.py VectorEnv, learner on every seat) -------------------------------
 class VecEnv {
  public:
@@ -267,14 +273,21 @@ class VecEnv {
   std::vector<float> rewards;  // (K, 4)
   std::vector<uint8_t> done;   // (K,) bool
 
+  // bot seats: each episode `bots` random seats (0..3) are played by the native heuristic
+  int bots = 0;
+  SplitMix64 seat_rng{0};
+  std::vector<uint8_t> bot_mask;  // (K, 4) bool: seat played by a bot this episode
+
   VecEnv(int num_envs, const Rules& rules, const RewardConfig& reward, uint64_t seed,
-         bool oracle, bool round_episode);
+         bool oracle, bool round_episode, int bots = 0);
   void reset();
   void step(const int64_t* actions);
 
  private:
   void reset_env(int i);
   void write(int i);
+  bool apply(int i, int p, int a, double* r);  // returns true when the episode ended
+  bool advance(int i, double* r);              // run bot seats up to a learner decision
 };
 
 }  // namespace mj

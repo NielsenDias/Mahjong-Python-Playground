@@ -302,8 +302,6 @@ NB_MODULE(mahjong_core, m) {
         uint8_t cc[34];
         int keys[4];
         load_counts(c, cc, keys);
-        static const bool YAOCHUU[34] = {1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1,
-                                         1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1};
         std::vector<int> sh(34, 99), uk(34, -1);
         int lo = 99;
         for (int t = 0; t < 34; t++) {
@@ -322,28 +320,7 @@ NB_MODULE(mahjong_core, m) {
           cc[t]--;
           keys[st] -= wt;
           const int s0 = sh[t];
-          int n = 0;
-          if (s0 >= 0) {
-            bool cand[34] = {};
-            for (int u = 0; u < 34; u++) {
-              if (!cc[u]) continue;
-              cand[u] = true;
-              if (u < 27) {
-                const int r = u % 9;
-                for (int d = -2; d <= 2; d++)
-                  if (d && r + d >= 0 && r + d <= 8) cand[u + d] = true;
-              }
-            }
-            for (int u = 0; u < 34; u++) {
-              if (!(cand[u] || (closed && YAOCHUU[u])) || !unseen[u] || cc[u] >= 4) continue;
-              const int su = mj::TYPE_SUIT[u], wu = mj::TYPE_WEIGHT[u];
-              cc[u]++;
-              keys[su] += wu;
-              if (mj::shanten(cc, keys, melds_needed) < s0) n += unseen[u];
-              cc[u]--;
-              keys[su] -= wu;
-            }
-          }
+          const int n = mj::ukeire_after(cc, keys, melds_needed, unseen.data(), closed, s0);
           uk[t] = n;
           cc[t]++;
           keys[st] += wt;
@@ -352,6 +329,13 @@ NB_MODULE(mahjong_core, m) {
       },
       nb::arg("counts"), nb::arg("melds_needed"), nb::arg("unseen"), nb::arg("closed"),
       nb::arg("want") = -1);
+  m.def(
+      "heuristic_act",
+      [](mj::GameState& s, int p) {
+        mj::init_tables();
+        return mj::heuristic_act(s, p, s.legal_actions(p));
+      },
+      "state"_a, "player"_a);
   m.def("is_agari", [](const std::vector<int>& c, bool closed) {
     mj::init_tables();
     uint8_t cc[34];
@@ -509,7 +493,7 @@ NB_MODULE(mahjong_core, m) {
           "__init__",
           [](mj::VecEnv* v, int num_envs, const mj::Rules& r, uint64_t seed, bool oracle,
              bool round_episode, double round_delta, double final_points,
-             std::optional<std::vector<double>> placement) {
+             std::optional<std::vector<double>> placement, int bots) {
             mj::RewardConfig rc;
             rc.round_delta = round_delta;
             rc.final_points = final_points;
@@ -518,10 +502,11 @@ NB_MODULE(mahjong_core, m) {
               if (placement->size() != 4) throw std::invalid_argument("placement needs 4");
               for (int i = 0; i < 4; i++) rc.placement[i] = (*placement)[i];
             }
-            new (v) mj::VecEnv(num_envs, r, rc, seed, oracle, round_episode);
+            new (v) mj::VecEnv(num_envs, r, rc, seed, oracle, round_episode, bots);
           },
           "num_envs"_a, "rules"_a, "seed"_a = 0, "oracle"_a = false, "round_episode"_a = false,
-          "round_delta"_a = 0.0, "final_points"_a = 0.0, "placement"_a = nb::none())
+          "round_delta"_a = 0.0, "final_points"_a = 0.0, "placement"_a = nb::none(),
+          "bots"_a = 0)
       .def("reset", &mj::VecEnv::reset)
       .def("step",
            [](mj::VecEnv& v,
@@ -559,6 +544,13 @@ NB_MODULE(mahjong_core, m) {
                    [](mj::VecEnv& v) {
                      return nb::ndarray<nb::numpy, bool, nb::ndim<1>>(
                          (bool*)v.done.data(), {(size_t)v.num_envs}, nb::handle());
+                   },
+                   nb::rv_policy::reference_internal)
+      .def_prop_ro("bot_mask",
+                   [](mj::VecEnv& v) {
+                     return nb::ndarray<nb::numpy, const bool, nb::ndim<2>>(
+                         (const bool*)v.bot_mask.data(), {(size_t)v.num_envs, (size_t)4},
+                         nb::handle());
                    },
                    nb::rv_policy::reference_internal)
       .def_prop_ro("episodes", [](const mj::VecEnv& v) { return v.episodes; })
