@@ -22,7 +22,8 @@ def summarize(records: list[dict], bots: list[str], bootstrap: int = 100) -> dic
             a["ranks"][rank] += 1
             a["points"] += rec["points"][p]
             for k, v in rec["stats"][p].items():
-                a[k] += v
+                if k in a:
+                    a[k] += v
     order = sorted(bots, key=lambda b: -rt[b]["elo"])
     rows = []
     for b in order:

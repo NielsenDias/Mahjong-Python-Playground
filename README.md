@@ -185,6 +185,16 @@ intervals. The HTML report has the leaderboard and a head-to-head heatmap. Games
 cached in `games.jsonl`, so adding a bot only plays its new games. New bots register with
 `@register(name, tier, desc)` in `mahjong_playground.arena.registry`.
 
+Bot profiles put each bot at a table with three `baseline` players (pushes for 6 turns,
+then folds to any riichi or three-meld hand unless tenpai) in every seat, and write a
+PDF with one page per bot: placements, points per game, win/deal-in/riichi/call rates,
+points per win and per deal-in, tenpai at draw, favourite yaku, all against the baseline.
+
+```bash
+uv pip install -e ".[report]"   # matplotlib
+mahjong-profile --bots all --seeds 32 --elo ew/summary.json -o profiles/   # profiles/profiles.pdf
+```
+
 A single round can be driven directly through `GameState` (`new_round()`, `to_act()`,
 `legal_actions()`, `step()`), which is what `Game` uses internally.
 

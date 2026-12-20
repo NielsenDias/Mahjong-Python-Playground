@@ -77,18 +77,7 @@ def play_job(job: Job, rules: RuleConfig = DEFAULT_RULES) -> dict:
         "ranking": t.game.ranking,
         "points": [round(x, 3) for x in t.game.final_points],
         "stats": [
-            {
-                k: r[k]
-                for k in (
-                    "rounds",
-                    "wins",
-                    "tsumo",
-                    "deal_ins",
-                    "riichi",
-                    "called_rounds",
-                    "win_points",
-                )
-            }  # fmt: skip
+            {k: v for k, v in r.items() if k not in ("agent", "seat", "rank", "points")}
             for r in rows
         ],
     }

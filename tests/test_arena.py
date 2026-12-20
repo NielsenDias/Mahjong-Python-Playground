@@ -111,3 +111,39 @@ def test_cli(tmp_path, capsys):
     assert (out / "report.html").exists() and (out / "summary.json").exists()
     assert "random" in capsys.readouterr().out
     assert main(["--list"]) == 0
+
+
+def test_profile_pdf(tmp_path):
+    pytest.importorskip("matplotlib")
+    from mahjong_playground.arena import profile as prof
+    from mahjong_playground.arena.match import run
+    from mahjong_playground.config import RuleConfig
+
+    jobs = prof.profile_jobs(["random"], [0], "baseline")
+    assert len(jobs) == 5 and jobs[0][0] == ("baseline",) * 4
+    recs = run(jobs, RuleConfig(game_length="tonpuusen"), workers=1)
+    profs = {b: prof.profile(recs, b, "baseline") for b in ("random", "baseline")}
+    assert profs["random"]["games"] == 4 and profs["baseline"]["games"] == 4
+    assert abs(sum(profs["random"]["ranks"]) - 1) < 1e-9
+    prof.write_pdf(str(tmp_path / "p.pdf"), profs, "baseline", {})
+    assert (tmp_path / "p.pdf").read_bytes()[:4] == b"%PDF"
+
+
+def test_extended_stats():
+    from mahjong_playground.arena.match import play_job
+
+    rec = play_job((("heuristic",) * 4, 3))
+    rows = rec["stats"]
+    assert sum(r["dealer_rounds"] for r in rows) == rows[0]["rounds"]
+    for r in rows:
+        assert r["riichi_wins"] + r["open_wins"] + r["dama_wins"] == r["wins"]
+        assert r["tenpai_draws"] <= r["draws"]
+        assert sum(r["yaku"].values()) >= r["wins"]
+
+
+def test_every_bot_has_a_blurb():
+    from mahjong_playground.arena.blurbs import BLURBS
+    from mahjong_playground.arena.registry import BOTS
+
+    assert set(BOTS) == set(BLURBS)
+    assert all(len(b) == 3 and all(b) for b in BLURBS.values())

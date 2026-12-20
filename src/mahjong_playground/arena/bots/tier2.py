@@ -237,3 +237,45 @@ class FuritenFan(_WaitPicker):
 
     def _defending(self, obs, threats, s_now):
         return False
+
+
+BASELINE_PUSH, BASELINE_FOLD = 6, 9  # own-discard thresholds
+
+
+def _open_threats(obs) -> list[int]:
+    """Riichi players plus anyone showing three or more melds."""
+    return [q for q in _others(obs) if obs.riichi[q] or len(obs.melds[q]) >= 3]
+
+
+@register(
+    "baseline",
+    2,
+    f"Reference player: pushes for {BASELINE_PUSH} turns, folds to any threat after "
+    f"{BASELINE_FOLD} unless tenpai",
+)
+class Baseline(_Personality):
+    """Middle-of-the-road reference for ``mahjong-profile``.
+
+    Early (< BASELINE_PUSH own discards) it only folds from 3+ shanten; mid hand it plays
+    the stock heuristic; late (>= BASELINE_FOLD) it also fears three-meld hands and folds
+    everything that is not tenpai.
+    """
+
+    def _turn(self, obs):
+        return _own_discards(obs)
+
+    def _threats(self, obs):
+        return _open_threats(obs) if self._turn(obs) >= BASELINE_FOLD else super()._threats(obs)
+
+    def _defending(self, obs, threats, s_now):
+        if not threats or obs.riichi[obs.player]:
+            return False
+        turn = self._turn(obs)
+        if turn < BASELINE_PUSH:
+            return s_now - 1 >= 3
+        if turn >= BASELINE_FOLD:
+            return s_now - 1 >= 1
+        return super()._defending(obs, threats, s_now)
+
+    def _pass_calls(self, obs, threats):
+        return bool(threats) and self._turn(obs) >= BASELINE_PUSH

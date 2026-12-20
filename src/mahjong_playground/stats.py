@@ -22,18 +22,36 @@ FIELDS = ["agent", "games", "rounds", "avg_rank", "rank_1", "rank_2", "rank_3", 
           "avg_win_value"]  # fmt: skip
 
 
+EXTRA = ("dealer_rounds", "dealer_wins", "draws", "tenpai_draws", "riichi_wins",
+         "riichi_deal_ins", "open_wins", "dama_wins", "deal_in_points", "tsumo_paid",
+         "win_turns", "win_han", "mangan_wins", "yakuman_wins", "busted")  # fmt: skip
+
+
+def yaku_name(y: str) -> str:
+    """Group yaku labels: ``Dora 2`` -> ``Dora``, ``Yakuhai (haku)`` -> ``Yakuhai``."""
+    y = y.split(" (")[0]
+    head, _, tail = y.rpartition(" ")
+    return head if head and tail.isdigit() else y
+
+
 def game_stats(log: GameLog) -> list[dict]:
-    """Replay one log and return a stats dict per seat."""
+    """Replay one log and return a stats dict per seat.
+
+    Besides the :data:`FIELDS` counters each row has the :data:`EXTRA` counters and a
+    ``yaku`` dict (grouped yaku name -> winning hands containing it).
+    """
     g = log.new_game()
     st = g.state
     rows = [{"agent": (log.agents[p] if p < len(log.agents) else f"seat{p}"), "seat": p,
              "rounds": 0, "wins": 0, "tsumo": 0, "deal_ins": 0, "riichi": 0, "called_rounds": 0,
-             "win_points": 0} for p in range(4)]  # fmt: skip
+             "win_points": 0, **dict.fromkeys(EXTRA, 0), "yaku": {}} for p in range(4)]  # fmt: skip
     called = [False] * 4
     riichi = [False] * 4
     for x in log.actions:
         p, a = x >> 7, x & 127
         melds_before = len(st.melds[p]) if a in CALLS else -1
+        dealer = st.dealer
+        turns = [len(d) for d in st.discards]
         r = g.step(p, a)
         if r is None:
             if melds_before >= 0 and len(st.melds[p]) > melds_before:
@@ -47,19 +65,44 @@ def game_stats(log: GameLog) -> list[dict]:
             row["rounds"] += 1
             row["called_rounds"] += called[q]
             row["riichi"] += riichi[q]
+        rows[dealer]["dealer_rounds"] += 1
         if r.kind in WIN_KINDS:
-            for w in r.winners:
-                rows[w]["wins"] += 1
-                rows[w]["tsumo"] += r.kind == "tsumo"
-                rows[w]["win_points"] += r.deltas[w]
+            for w, hand in zip(r.winners, r.hands or [None] * len(r.winners), strict=False):
+                row = rows[w]
+                row["wins"] += 1
+                row["tsumo"] += r.kind == "tsumo"
+                row["win_points"] += r.deltas[w]
+                row["dealer_wins"] += w == dealer
+                row["riichi_wins"] += riichi[w]
+                row["open_wins"] += called[w] and not riichi[w]
+                row["dama_wins"] += not called[w] and not riichi[w]
+                row["win_turns"] += turns[w]
+                if hand:
+                    row["win_han"] += hand["han"] or 0
+                    lvl = hand.get("yaku_level") or ""
+                    row["mangan_wins"] += bool(lvl)
+                    row["yakuman_wins"] += "yakuman" in lvl
+                    for y in {yaku_name(y) for y in hand["yaku"]}:
+                        row["yaku"][y] = row["yaku"].get(y, 0) + 1
             if r.loser >= 0:
                 rows[r.loser]["deal_ins"] += 1
+                rows[r.loser]["riichi_deal_ins"] += riichi[r.loser]
+                rows[r.loser]["deal_in_points"] -= r.deltas[r.loser]
+            elif r.kind == "tsumo":
+                for q in range(4):
+                    if q not in r.winners:
+                        rows[q]["tsumo_paid"] -= r.deltas[q]
+        elif r.kind == "ryuukyoku":
+            for q in range(4):
+                rows[q]["draws"] += 1
+                rows[q]["tenpai_draws"] += q in r.tenpai
         called = [False] * 4
         riichi = [False] * 4
     if g.over:
         for q in range(4):
             rows[q]["rank"] = g.ranking.index(q) + 1
             rows[q]["points"] = g.final_points[q]
+            rows[q]["busted"] = int(st.scores[q] < 0)
     return rows
 
 
