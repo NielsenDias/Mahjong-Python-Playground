@@ -16,9 +16,11 @@ mahjong-gui = "mahjong_playground.web.server:main"
 mahjong-tui = "mahjong_playground.tui:main"
 mahjong-import = "mahjong_playground.importers.__main__:main"
 mahjong-eloworld = "mahjong_playground.arena.__main__:main"
+mahjong-train = "mahjong_playground.train.ppo:main"
 
 [project.optional-dependencies]
 rl = ["pettingzoo>=1.24", "gymnasium>=0.29"]
+train = ["torch>=2.2"]
 dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15", "pettingzoo>=1.24", "gymnasium>=0.29"]
 
 [tool.hatch.build.targets.wheel]

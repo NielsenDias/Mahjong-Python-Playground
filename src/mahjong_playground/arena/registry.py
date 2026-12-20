@@ -36,7 +36,16 @@ def register(name: str, tier: int, desc: str):
 
 
 def make(name: str, seed: int = 0) -> Agent:
-    """A fresh bot; its ``name`` is set to the registry name."""
+    """A fresh bot; its ``name`` is set to the registry name.
+
+    ``ckpt:PATH`` (or ``ckpt:PATH?sample``) loads a trained network (needs torch).
+    """
+    if name.startswith("ckpt:"):
+        from ..train.agent import load_agent
+
+        agent = load_agent(name[5:], seed)
+        agent.name = name
+        return agent
     try:
         spec = BOTS[name]
     except KeyError:
@@ -56,7 +65,7 @@ def resolve(names: str | list[str]) -> list[str]:
             sel = list(BOTS)
         elif n.startswith("tier") and n[4:].isdigit():
             sel = [b for b, s in BOTS.items() if s.tier == int(n[4:])]
-        elif n in BOTS:
+        elif n in BOTS or n.startswith("ckpt:"):
             sel = [n]
         else:
             raise KeyError(f"unknown bot {n!r}; known: {', '.join(sorted(BOTS))}")
