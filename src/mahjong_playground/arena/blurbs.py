@@ -93,6 +93,14 @@ BLURBS: dict[str, tuple[str, str, str]] = {
         "Pushes when the risk is low and gets out of the way when hands are ready.",
         "Folding every non-tenpai hand late gives up some winnable ones.",
     ),
+    "riichi-book-one": (
+        "Plays by Riichi Book 1: efficient discards, riichi by default, push/fold by wait "
+        "and value.",
+        "Folds two-away hands, pushes good waits and big hands, and opens only for a yaku: the "
+        "standard advice for a reason.",
+        "Rules of thumb ignore scores and placement, and its hand reading is only dora counts and "
+        "wait sizes.",
+    ),
     "betaori-wall": (
         "Always throws its safest tile, never riichis, never calls.",
         "Deals in almost never.",
