@@ -147,3 +147,16 @@ def test_every_bot_has_a_blurb():
 
     assert set(BOTS) == set(BLURBS)
     assert all(len(b) == 3 and all(b) for b in BLURBS.values())
+
+
+def test_cache_survives_torn_line(tmp_path):
+    from mahjong_playground.arena.match import iter_records, run
+
+    cache = str(tmp_path / "g.jsonl")
+    jobs = [(("random",) * 4, s) for s in range(3)]
+    run(jobs[:2], workers=1, cache=cache)
+    with open(cache, "a") as f:
+        f.write('{"seats": ["ran')  # killed mid-write
+    run(jobs, workers=1, cache=cache, keep=False)
+    assert len(list(iter_records(cache))) == 3
+    assert len(run(jobs, workers=1, cache=cache)) == 3
