@@ -45,3 +45,15 @@ def test_toitoi_shanten():
     for t in range(13):
         c[t] = 1
     assert toitoi_shanten(c, 4) == 4 * 2 + 1 - 1
+
+
+def test_skips_victim_turn():
+    from types import SimpleNamespace
+
+    from mahjong_playground.arena.bots.tier4 import _skips
+
+    # seat 3 discards, seat 2 calls: turn order 3 -> 0 -> 1 -> 2, so 0 and 1 are skipped
+    o = SimpleNamespace(last_discarder=3, player=2)
+    assert _skips(o, 0) and _skips(o, 1) and not _skips(o, 3)
+    o = SimpleNamespace(last_discarder=1, player=2)  # the next player calls: nobody skipped
+    assert not any(_skips(o, v) for v in range(4))
