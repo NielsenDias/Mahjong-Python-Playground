@@ -4,22 +4,30 @@ A **fast 4-player Riichi mahjong engine** written for self-play and adversarial
 training of neural networks, and also playable by humans through a GUI.
 
 Speed is the main design constraint. Every engine change is benchmarked
-(`bench/`). The Python engine is the reference implementation, and a C++ core with
-Python bindings is planned once the rules are complete (milestone M6).
+(`bench/`). The Python engine is the readable reference. A C++ core (`cpp/`, nanobind)
+reproduces it exactly, with parity tests on seeds, masks, results and observations, and
+is what training runs on.
 
-> **Status:** complete 4-player Riichi rules (M2): chi/pon/kan with kuikae, rinshan
-> and kan dora, call priority, riichi/ippatsu/double riichi, furiten, yaku-checked
-> tsumo/ron with scoring, exhaustive and abortive draws, and full hanchan/tonpuusen games
-> with uma/oka (M2), plus an agent API, baseline and heuristic bots, game logs with
-replay, and a local web GUI for play-testing (M3), plus the RL interface: observation
-encoding, PettingZoo and vectorized envs, rewards, and a PPO self-play example (M4), and
-analytics: per-agent statistics from logs and wall/seat-bias analysis (M5). See the
-> [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones).
+> **Status:** complete 4-player Riichi rules (Tenhou-style: calls, kuikae, kan dora,
+> riichi/ippatsu, furiten, pao, abortive draws, full hanchan/tonpuusen with uma/oka), a
+> local web GUI for play-testing and replays, game import from Tenhou / Mahjong Soul /
+> Riichi City (tenhou.net/6 JSON) and mjai logs, the RL interface (observation encoding,
+> PettingZoo and vectorized envs, rewards), the C++ core, PPO training with native bot
+> opponents, behaviour cloning from Tenhou Houou games, and **Elo World**: a zoo of ~60
+> weird bots with duplicate tournaments, ratings and per-bot PDF profiles. See the
+> [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones) and
+> the roadmap below.
 >
-> Throughput (uniformly random legal play over full games, CPython 3.12): **~670
-> rounds/s, ~17 µs per step**. Random play makes far more calls than real play does.
-> Shanten (~1 µs) and agari (~0.15 µs) use lookup tables. The `mahjong` library is only
-> used to score complete hands.
+> Throughput on one CPU core:
+>
+> | | |
+> |---|---|
+> | C++ vector env, random play with observation encoding | ~390k steps/s |
+> | C++ env, learner vs 3 native heuristic bots | ~11k learner steps/s |
+> | Python engine, random play | ~670 rounds/s (~17 µs/step) |
+> | Bot tournament (Python bots, C++ tile-efficiency helper) | ~215 hanchan/s on 12 workers |
+>
+> Shanten (~1 µs) and agari (~0.15 µs) use lookup tables.
 
 ## Quickstart
 
@@ -82,7 +90,9 @@ assert GameLog.load("game.json").replay().scores == game.scores
 ### Import games from other clients
 
 Games from Tenhou, Mahjong Soul and Riichi City import from **tenhou.net/6 JSON**, the
-format their community tools export:
+format their community tools export. **mjai** logs (Mortal's format, used by the public
+Tenhou Houou corpora) import with `mahjong_playground.importers.mjai.import_mjai`; see
+behaviour cloning below.
 
 - **Mahjong Soul**: [tensoul](https://github.com/Equim-chan/tensoul) /
   [tensoul-py](https://github.com/ssttkkl/tensoul-py) (log in, give the `paipu=` id), or
@@ -118,8 +128,7 @@ for _ in range(100):
 Also available: a PettingZoo AEC env (`mahjong_playground.pz.env()`, `pip install -e
 '.[rl]'`), opponents played by fixed bots (`opponents_factory`), oracle observations, and
 `python -m mahjong_playground.evaluate` (average rank and rates against a baseline over
-fixed seeds). `examples/selfplay_ppo.py` trains a masked PPO policy against bots and
-frozen copies of itself. `python bench/bench_env.py` measures env throughput (~16k
+fixed seeds). `python bench/bench_env.py` measures env throughput (~16k
 steps/s in process with encoding).
 
 ### Training (PyTorch, M8)
@@ -142,6 +151,31 @@ bot in the arena or evaluate as `ckpt:PATH` (greedy) or `ckpt:PATH?sample`. Memo
 about `envs x steps x 7 KB` for the rollout (~56 MB by default). On CPU expect ~2k
 steps/s.
 
+#### Warm start from human games (behaviour cloning)
+
+`mahjong-bc` learns to imitate human play from mjai logs, the format Mortal trains on.
+Tenhou Houou (Phoenix room) corpora are public on Hugging Face, for example
+[hhim8826/tenhou-houou-mjai](https://huggingface.co/datasets/hhim8826/tenhou-houou-mjai)
+(parquet, ~300 MB and ~96k games per shard). The repo downloads nothing itself; fetch a
+shard and point `prepare` at it:
+
+```bash
+curl -L -o data/houou/shard0.parquet \
+  https://huggingface.co/datasets/hhim8826/tenhou-houou-mjai/resolve/main/data/tenhou-release-00000.parquet
+mahjong-bc prepare data/houou/shard0.parquet -o data/houou0.npz --workers 8  # ~10 min
+mahjong-bc train data/houou0.npz -o runs/bc --steps 50000
+mahjong-train --resume runs/bc/best.pt --bots 3 --updates 500 -o runs/ppo_bc  # PPO from there
+```
+
+`prepare` replays every game through the engine (games that don't replay under our rules
+are skipped, about 0.1%) and stores each round compactly (wall, setup and actions;
+about 0.5 KB a round). `train` replays rounds in the C++ core and trains on every real
+decision (any time more than one action is legal, including passing on calls). The policy
+learns the human move, and the value head learns the PPO return. It reports validation
+accuracy overall, on discards, on call decisions and on riichi decisions. Training is
+compute-bound on CPU, at ~5k decisions/s with the default 48-channel net. mjai files
+(`.mjson`, `.jsonl`, `.gz`) work too.
+
 ### C++ core (optional)
 
 ```bash
@@ -156,8 +190,7 @@ from mahjong_playground.native import NativeGame, NativeVectorEnv  # drop-in rep
 The C++ core reproduces the Python engine exactly: same seeds, masks, results and
 observations, checked by `tests/test_native.py`. Its scorer is a native port of the
 `mahjong` library's calculator, checked against the library hand by hand
-(`tests/test_scorer.py`), so the C++ path makes no Python calls. See
-[docs/performance.md](docs/performance.md).
+(`tests/test_scorer.py`), so the C++ path makes no Python calls.
 
 ### Analytics
 
@@ -242,29 +275,31 @@ as a reference oracle in tests.
 ## Project layout
 
 ```
-src/mahjong_playground/   engine package (engine, game, agents, runner, log, tui)
-src/mahjong_playground/web/  local web GUI (stdlib HTTP server + static page)
-src/mahjong_playground/arena/  bot registry, duplicate tournaments, ratings, reports
-tests/                    pytest suite (fixed sizes; long fuzz runs use the `slow` marker)
-bench/                    throughput and micro-benchmarks
-docs/                     design docs
-examples/                 usage examples for the `mahjong` library
+src/mahjong_playground/            engine package (engine, game, agents, runner, log, stats)
+src/mahjong_playground/web/        local web GUI (stdlib HTTP server + static page)
+src/mahjong_playground/arena/      bot zoo, duplicate tournaments, ratings, reports, profiles
+src/mahjong_playground/importers/  tenhou.net/6 and mjai importers
+src/mahjong_playground/train/      PyTorch: policy net, PPO, behaviour cloning
+cpp/                               C++ core (engine, scorer, vector env, native heuristic)
+tests/                             pytest suite (long fuzz runs use the `slow` marker)
+bench/                             throughput and micro-benchmarks
+docs/                              design docs
 ```
 
 ## Roadmap
 
-| Milestone | Focus |
-|---|---|
-| M0 Foundation & Cleanup | packaging, tests, CI, benchmarks, prototype fixes |
-| M1 Fast Core Engine | state layout, phase state machine, action masks, fast agari/shanten |
-| M2 Complete Riichi Rules | calls, riichi, furiten, scoring, draws, round progression |
-| M3 Agents & Playable Game | agent API, bots, graphical UI for play-testing, replays |
-| M4 RL Training Interface | PettingZoo env, observations, vectorized self-play |
-| M5 Analytics | game statistics, wall analysis |
-| M6 Performance & C++ Port | profiling, C++ core, bindings, parity tests |
-| M7 Backlog | sounds, export, mjai, sanma, more speed |
-| M8 Training Pipeline | PyTorch self-play, league, warm start from real games |
-| M9 Elo World | 60+ weird bots, tournaments, ratings, head-to-head matrix |
+| Milestone | Focus | Status |
+|---|---|---|
+| M0 Foundation & Cleanup | packaging, tests, CI, benchmarks | done |
+| M1 Fast Core Engine | state layout, phase state machine, action masks, fast agari/shanten | done |
+| M2 Complete Riichi Rules | calls, riichi, furiten, scoring, draws, round progression | done |
+| M3 Agents & Playable Game | agent API, bots, web GUI, replays | done |
+| M4 RL Training Interface | PettingZoo env, observations, vectorized self-play | done |
+| M5 Analytics | game statistics, wall analysis | done |
+| M6 Performance & C++ Port | profiling, C++ core, bindings, parity tests | done |
+| M7 Backlog | sounds, tenhou.net/6 export, mjai bots, sanma, wheels, collusion study | open |
+| M8 Training Pipeline | PPO, warm start from real games, league, checkpoints in the GUI | in progress |
+| M9 Elo World | weird bots, tournaments, ratings, profiles, strong reference bots | in progress |
 
 ## License
 
