@@ -312,7 +312,7 @@ void SplitMix64::shuffle(uint8_t* items, int n) {
 // scorer bridge
 // =====================================================================================
 
-static Scorer g_scorer;
+static Scorer g_scorer;  // empty = native_score
 void set_scorer(Scorer s) { g_scorer = std::move(s); }
 
 // =====================================================================================
@@ -546,7 +546,6 @@ bool GameState::win_value(int p, int t, bool red, bool tsumo, bool chankan) {
 
 void GameState::evaluate(int p, int t, bool red, bool tsumo, bool chankan, int honba_,
                          int sticks_, ScoreOutput& out) {
-  if (!g_scorer) throw std::runtime_error("no scorer set (mahjong_core.set_scorer)");
   ScoreInput in;
   std::copy(counts[p], counts[p] + 34, in.closed.begin());
   in.closed_aka = aka[p];
@@ -582,7 +581,8 @@ void GameState::evaluate(int p, int t, bool red, bool tsumo, bool chankan, int h
   in.kuitan = rules.kuitan;
   in.kiriage = rules.kiriage_mangan;
   out = ScoreOutput();
-  g_scorer(in, out);
+  if (g_scorer) g_scorer(in, out);
+  else native_score(in, out);
 }
 
 void GameState::step(int p, int action, bool validate) {
@@ -1009,7 +1009,7 @@ void GameState::win(const int* winners, int n, int loser, int t, bool red, bool 
     hv.kyoutaku_bonus = out.kyoutaku_bonus;
     hv.total = out.total;
     hv.yaku_level = std::move(out.yaku_level);
-    hv.yaku = std::move(out.yaku);
+    hv.yaku = out.yaku.empty() ? yaku_names(out) : std::move(out.yaku);
     r.hands.push_back(std::move(hv));
     r.winners[i] = w;
   }

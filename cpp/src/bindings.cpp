@@ -5,6 +5,7 @@
 #include <nanobind/stl/function.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
+#include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 
 #include "mj.hpp"
@@ -146,11 +147,19 @@ NB_MODULE(mahjong_core, m) {
       .def_rw("kokushi_chankan_ankan", &mj::Rules::kokushi_chankan_ankan)
       .def_rw("bust_ends_game", &mj::Rules::bust_ends_game);
 
-  m.def("set_scorer", [](nb::callable fn) {
+  m.def("set_scorer", [](nb::object fn) {
+    // None restores the native scorer (#59, the default).
     // The callable is kept alive by a deliberately leaked reference: a std::function
     // owning an nb::object would decref it during static destruction, after the
     // interpreter has shut down. Replacing the scorer releases the previous one.
     static PyObject* current = nullptr;
+    if (fn.is_none()) {
+      mj::set_scorer({});
+      Py_XDECREF(current);
+      current = nullptr;
+      return;
+    }
+    if (!PyCallable_Check(fn.ptr())) throw nb::type_error("scorer must be callable or None");
     PyObject* raw = fn.ptr();
     Py_INCREF(raw);
     PyObject* old = current;
@@ -189,7 +198,84 @@ NB_MODULE(mahjong_core, m) {
       out.yaku = nb::cast<std::vector<std::string>>(t[9]);
     });
     Py_XDECREF(old);
-  });
+  }, nb::arg("fn").none());
+
+  // Native scorer with the Python scorer-callback signature (differential tests, tools).
+  m.def(
+      "score_hand",
+      [](const std::vector<int>& closed, int closed_aka, const std::vector<std::tuple<int, int, int, bool>>& melds,
+         int win_type, bool win_red, bool is_tsumo, int seat_wind, int round_wind,
+         const std::vector<int>& dora, const std::vector<int>& ura, int honba, int sticks,
+         bool riichi, bool double_riichi, bool ippatsu, bool rinshan, bool chankan, bool haitei,
+         bool houtei, bool tenhou, bool chiihou, bool aka, bool kuitan,
+         bool kiriage) -> nb::object {
+        if (closed.size() != 34) throw std::invalid_argument("closed: 34 counts");
+        if (melds.size() > 4) throw std::invalid_argument("at most 4 melds");
+        if (dora.size() > 5 || ura.size() > dora.size())
+          throw std::invalid_argument("dora: at most 5 indicators, ura no more than dora");
+        if (win_type < 0 || win_type > 33 || seat_wind < 0 || seat_wind > 3 || round_wind < 0 ||
+            round_wind > 3)
+          throw std::invalid_argument("win_type / wind out of range");
+        mj::ScoreInput in{};
+        int total = 0;
+        for (int t = 0; t < 34; t++) {
+          if (closed[t] < 0 || closed[t] > 4) throw std::invalid_argument("closed counts: 0..4");
+          in.closed[t] = (uint8_t)closed[t];
+          total += closed[t];
+        }
+        mj::Meld ms[4];
+        for (size_t i = 0; i < melds.size(); i++) {
+          auto [k, t, rel, red] = melds[i];
+          if (k < 0 || k > 4 || t < 0 || t > 33 || (k == mj::M_CHI && (t >= 27 || t % 9 > 6)))
+            throw std::invalid_argument("bad meld");
+          ms[i] = mj::Meld{(uint8_t)k, (uint8_t)t, (uint8_t)rel, red};
+        }
+        if (total + 3 * (int)melds.size() != 14 || !in.closed[win_type])
+          throw std::invalid_argument("closed part must hold 14 - 3*melds tiles incl. the win tile");
+        in.closed_aka = closed_aka;
+        in.melds = ms;
+        in.nmelds = (int)melds.size();
+        in.win_type = win_type;
+        in.win_red = win_red;
+        in.is_tsumo = is_tsumo;
+        in.seat_wind = seat_wind;
+        in.round_wind = round_wind;
+        in.ndora = (int)dora.size();
+        for (size_t i = 0; i < dora.size(); i++) {
+          in.dora[i] = dora[i];
+          in.ura[i] = i < ura.size() ? ura[i] : dora[i];
+        }
+        if (ura.size() < dora.size() && (riichi || double_riichi))
+          throw std::invalid_argument("riichi needs one ura indicator per dora indicator");
+        in.honba = honba;
+        in.sticks = sticks;
+        in.riichi = riichi;
+        in.double_riichi = double_riichi;
+        in.ippatsu = ippatsu;
+        in.rinshan = rinshan;
+        in.chankan = chankan;
+        in.haitei = haitei;
+        in.houtei = houtei;
+        in.tenhou = tenhou;
+        in.chiihou = chiihou;
+        in.aka_rule = aka;
+        in.kuitan = kuitan;
+        in.kiriage = kiriage;
+        mj::ScoreOutput out;
+        mj::native_score(in, out);
+        if (!out.ok) return nb::none();
+        nb::list yaku;
+        for (auto& y : mj::yaku_names(out)) yaku.append(y);
+        return nb::make_tuple(out.han, out.fu, out.main, out.main_bonus, out.additional,
+                              out.additional_bonus, out.kyoutaku_bonus, out.total,
+                              out.yaku_level, yaku);
+      },
+      nb::arg("closed"), nb::arg("closed_aka"), nb::arg("melds"), nb::arg("win_type"),
+      nb::arg("win_red"), nb::arg("is_tsumo"), nb::arg("seat_wind"), nb::arg("round_wind"),
+      nb::arg("dora"), nb::arg("ura"), nb::arg("honba"), nb::arg("sticks"), nb::arg("riichi"),
+      nb::arg("double_riichi"), nb::arg("ippatsu"), nb::arg("rinshan"), nb::arg("chankan"),
+      nb::arg("haitei"), nb::arg("houtei"), nb::arg("tenhou"), nb::arg("chiihou"),
+      nb::arg("aka"), nb::arg("kuitan"), nb::arg("kiriage"));
 
   m.def("init_tables", &mj::init_tables);
   m.def("shanten", [](const std::vector<int>& c, int melds_needed) {

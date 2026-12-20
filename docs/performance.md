@@ -56,9 +56,17 @@ fuzz run of 240 games over 4 rulesets).
 | `NativeVectorEnv` (256 envs, env only) | ~520k steps/s |
 | `NativeGame` driven from a Python loop | 2.9 µs/step (Python: 15 µs) |
 
-Hands are still scored by the `mahjong` library through a callback. It only runs for
-complete hands, but with strong policies (many wins) it becomes the next bottleneck.
-The native scorer (#59) removes it. Table generation at import takes ~0.2 s.
+Hands are scored by a native C++ port of the `mahjong` library's calculator
+(`cpp/src/score.cpp`, #59): same decompositions, yaku order, hand selection and
+tie-breaks, so han, fu, cost and yaku names are identical. `tests/test_scorer.py`
+checks this on 4,000 random complete hands (100,000 in the slow run) covering melds,
+kans, chiitoitsu, kokushi, yakuman, dora/aka/ura and every situational yaku. Called from
+Python it takes ~5 µs per hand (mostly argument conversion), against ~165 µs for the
+library. With random play
+(few wins) `NativeVectorEnv` goes from ~390k to ~455k env steps/s (256 envs); strong
+policies win far more often, so they gain more. It also removes the last Python call
+on the C++ hot path. `native.use_library_scorer()` switches back for cross-checks.
+Table generation at import takes ~0.2 s.
 
 ## Decision
 
