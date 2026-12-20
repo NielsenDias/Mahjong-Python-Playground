@@ -12,7 +12,8 @@ Python bindings is planned once the rules are complete (milestone M6).
 > tsumo/ron with scoring, exhaustive and abortive draws, and full hanchan/tonpuusen games
 > with uma/oka (M2), plus an agent API, baseline and heuristic bots, game logs with
 replay, and a local web GUI for play-testing (M3), plus the RL interface: observation
-encoding, PettingZoo and vectorized envs, rewards, and a PPO self-play example (M4). See the
+encoding, PettingZoo and vectorized envs, rewards, and a PPO self-play example (M4), and
+analytics: per-agent statistics from logs and wall/seat-bias analysis (M5). See the
 > [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones).
 >
 > Throughput (uniformly random legal play over full games, CPython 3.12): **~670
@@ -98,6 +99,19 @@ Also available: a PettingZoo AEC env (`mahjong_playground.pz.env()`, `pip instal
 fixed seeds). `examples/selfplay_ppo.py` trains a masked PPO policy against bots and
 frozen copies of itself. `python bench/bench_env.py` measures env throughput (~16k
 steps/s in process with encoding).
+
+### Analytics
+
+```bash
+python -m mahjong_playground.stats --play 50 --csv stats.csv   # or: stats logs/*.json
+python -m mahjong_playground.wall_analysis --seeds 500 --uniformity 2000
+```
+
+`stats` aggregates win, deal-in, riichi and call rates, average hand value and placement
+per agent. `wall_analysis` measures how favorable walls are per seat: starting shanten,
+ukeire, dora, and draws to tenpai when each seat plays alone on its own draws. It also
+runs a chi-square test of shuffle uniformity per wall position. Over 300 seeds no seat
+bias shows beyond noise, and the shuffle's z-scores match Python's `random.shuffle`.
 
 A single round can be driven directly through `GameState` (`new_round()`, `to_act()`,
 `legal_actions()`, `step()`), which is what `Game` uses internally.

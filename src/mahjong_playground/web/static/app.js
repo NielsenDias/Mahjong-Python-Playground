@@ -270,6 +270,16 @@ function renderSide(v) {
     line("Replacement tiles (kan)", wall.rinshan);
     line("Dora indicators", wall.dora);
     line("Ura dora indicators", wall.ura);
+    if (v.wall_stats) {
+      const t = document.createElement("table");
+      t.id = "wall-stats";
+      t.innerHTML = "<tr><th>Seat</th><th>Start shanten</th><th>Ukeire</th><th>Dora</th><th>Draws to tenpai</th></tr>" +
+        v.wall_stats.map((r) => `<tr><td>${r.seat}</td><td>${r.shanten}</td><td>${r.ukeire}</td><td>${r.dora}</td>` +
+          `<td>${r.draws_to_tenpai < 0 ? "not reached" : r.draws_to_tenpai}</td></tr>`).join("");
+      const p = document.createElement("p");
+      p.textContent = "Starting hands on this wall (draws to tenpai if each seat played alone on its own draws):";
+      w.append(p, t);
+    }
   }
 
   // history

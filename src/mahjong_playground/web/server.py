@@ -309,9 +309,21 @@ class Session:
             ],  # fmt: skip
             "seed": self.table.log.seed,
         }
+        if self.reveal:
+            v["wall_stats"] = self._wall_stats()
         if g.over:
             v["final"] = {"scores": g.scores, "ranking": g.ranking, "points": g.final_points}
         return v
+
+    def _wall_stats(self) -> list[dict]:
+        st = self.game.state
+        key = (id(st.wall), st.dealer)
+        if getattr(self, "_ws_key", None) != key:
+            from ..wall_analysis import analyze_wall
+
+            self._ws_key = key
+            self._ws = analyze_wall(st.wall, True, st.dealer)
+        return self._ws
 
     # -- replay viewer
 

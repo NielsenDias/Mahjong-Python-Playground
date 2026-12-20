@@ -198,3 +198,6 @@ button.tile.legal:focus-visible { box-shadow: 0 0 0 3px var(--brass); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+#wall-stats { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+#wall-stats th { font-weight: 600; text-align: left; padding: 2px 4px; color: var(--muted); }
+#wall-stats td { padding: 2px 4px; border-top: 1px solid var(--side-line); }
