@@ -201,3 +201,18 @@ button.tile.legal:focus-visible { box-shadow: 0 0 0 3px var(--brass); }
 #wall-stats { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 #wall-stats th { font-weight: 600; text-align: left; padding: 2px 4px; color: var(--muted); }
 #wall-stats td { padding: 2px 4px; border-top: 1px solid var(--side-line); }
+
+/* --- win odds ------------------------------------------------------------ */
+#odds-panel.stale .odds-bar { opacity: .55; }
+.odds-row { display: grid; grid-template-columns: 7.5em 1fr; align-items: center; gap: .5em; margin: .3em 0; }
+.odds-label { font-size: .85em; color: var(--muted); }
+.odds-bar { display: flex; height: 1.5em; border-radius: 3px; overflow: hidden; background: var(--side-line); transition: opacity .2s; }
+.odds-bar .seg { display: flex; align-items: center; justify-content: center; min-width: 2px; font-size: .75em; color: #fff; white-space: nowrap; overflow: hidden; transition: flex-grow .35s ease; }
+.odds-0 { background: #1f6f5c; }
+.odds-1 { background: #a8802e; }
+.odds-2 { background: #c23b22; }
+.odds-3 { background: #3d5a80; }
+.odds-draw { background: #b9b2a3; }
+.odds-bar .odds-draw { color: var(--ink); }
+.seatcard .odds { display: block; font-size: calc(var(--table) * .016); padding: 0 .3em; border-radius: 2px; color: #fff; margin-top: .1em; }
+@media (prefers-reduced-motion: reduce) { .odds-bar .seg { transition: none; } }

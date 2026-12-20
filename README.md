@@ -65,7 +65,13 @@ python -m mahjong_playground.tui     # minimal terminal view for debugging (--wa
 
 The GUI runs in its own process: choose who sits in each seat (you or a bot), show all
 hands and the wall, watch bot-only games step by step with the heuristic bot's reasoning,
-set up a custom first hand, and download or replay game logs. Tile art:
+set up a custom first hand, and download or replay game logs. With the C++ core installed, a **win odds** panel works like
+a chess engine's evaluation bar. From the current position, bots play the rest of the game a
+few hundred times, knowing every hand but not the wall. The panel shows each seat's chance to
+finish 1st (also shown on the table, next to each seat's score) and its chance to win the current
+hand. **Wall favours** replays the hand on its real wall with slightly random play, to show
+which seat the wall was dealt for. In a game with a human the panel only appears with
+"Show all hands" on, since the odds use every player's hand. Tile art:
 [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)
 (public domain).
 

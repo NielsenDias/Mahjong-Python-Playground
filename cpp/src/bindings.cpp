@@ -10,6 +10,7 @@
 #include <nanobind/stl/vector.h>
 
 #include "mj.hpp"
+#include "odds.hpp"
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -370,6 +371,39 @@ NB_MODULE(mahjong_core, m) {
     return l;
   });
   m.def("obs_size", &mj::obs_size, "oracle"_a = false);
+  m.def(
+      "odds",
+      [](const mj::Rules& r, const std::vector<int>& wall, int round_wind, int dealer,
+         const std::vector<int>& scores, int honba, int sticks, const std::vector<int>& actions,
+         int n, uint64_t seed, bool reshuffle, double eps, bool full_game, int threads) {
+        if (scores.size() != 4) throw std::invalid_argument("scores needs 4 values");
+        std::vector<uint8_t> w = to_wall(wall);
+        mj::OddsResult o;
+        {
+          nb::gil_scoped_release release;
+          o = mj::odds(r, w.data(), round_wind, dealer, scores.data(), honba, sticks,
+                       actions.data(), (int)actions.size(), n, seed, reshuffle, eps, full_game,
+                       threads);
+        }
+        auto lst = [](const double* v) {
+          nb::list l;
+          for (int i = 0; i < 4; i++) l.append(v[i]);
+          return l;
+        };
+        nb::dict d;
+        d["n"] = o.n;
+        d["draw"] = o.draw;
+        d["win"] = lst(o.win);
+        d["deal_in"] = lst(o.deal_in);
+        d["delta"] = lst(o.delta);
+        d["first"] = lst(o.first);
+        d["avg_rank"] = lst(o.avg_rank);
+        d["final_score"] = lst(o.final_score);
+        return d;
+      },
+      "rules"_a, "wall"_a, "round_wind"_a, "dealer"_a, "scores"_a, "honba"_a, "sticks"_a,
+      "actions"_a, "n"_a = 256, "seed"_a = 0, "reshuffle"_a = true, "eps"_a = 0.0,
+      "full_game"_a = true, "threads"_a = 4);
 
   nb::class_<mj::GameState>(m, "GameState")
       .def(nb::init<const mj::Rules&, uint64_t>(), "rules"_a, "seed"_a = 0)

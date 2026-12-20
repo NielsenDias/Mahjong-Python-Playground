@@ -21,6 +21,9 @@ let timer = null;
 let busy = false;
 let autoplay = false;
 let formDirty = false;
+let odds = null;
+let oddsKey = null;
+let oddsBusy = false;
 
 // --- tiles -------------------------------------------------------------------------
 
@@ -90,6 +93,8 @@ function render() {
   renderActions(legal, me, s);
   renderSide(v);
   renderResult(v);
+  renderOdds();
+  requestOdds();
   schedule();
 }
 
@@ -175,6 +180,9 @@ function renderCompass(s, viewer) {
     const card = document.createElement("div");
     card.className = `seatcard sc-${pos}` + (s.turn === p && s.phase !== 2 ? " turn" : "") + (seat.wind === "E" ? " dealer" : "");
     card.innerHTML = `<span class="wind">${KANJI[seat.wind]}</span><span class="score">${seat.score}</span>`;
+    if (odds && odds.available && !odds.hidden && odds.first) {
+      card.insertAdjacentHTML("beforeend", `<span class="odds odds-${p}" title="Chance to finish 1st">${pct(odds.first[p])}</span>`);
+    }
     card.title = `Seat ${p}: ${WINDS[seat.wind]}`;
     if (seat.riichi) card.insertAdjacentHTML("beforeend", '<span class="stick" title="Riichi"></span>');
     c.appendChild(card);
@@ -374,6 +382,82 @@ function renderResult(v) {
     setTimeout(() => btn.focus(), 0);
   }
   box.appendChild(card);
+}
+
+// --- win odds --------------------------------------------------------------------
+
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+function currentOddsKey(v) {
+  if (!v || v.over) return null;
+  return v.mode === "replay" ? `r${v.index}` : `p${v.seed}:${v.n_actions}:${v.reveal}`;
+}
+
+async function requestOdds() {
+  const key = currentOddsKey(view);
+  if (key === oddsKey || oddsBusy) return;
+  if (key === null) { odds = null; oddsKey = null; renderOdds(); return; }
+  oddsBusy = true;
+  try {
+    const got = await api("/api/odds");
+    oddsKey = key;
+    odds = got;
+  } catch (e) {
+    odds = null;
+    oddsKey = key;
+  }
+  oddsBusy = false;
+  renderOdds();
+  renderCompass(view.state, view.mode === "replay" ? 0 : view.viewer);
+  if (currentOddsKey(view) !== oddsKey) requestOdds();  // the game moved on meanwhile
+}
+
+function oddsBar(label, values, extra) {
+  const row = document.createElement("div");
+  row.className = "odds-row";
+  const name = document.createElement("span");
+  name.className = "odds-label";
+  name.textContent = label;
+  const bar = document.createElement("div");
+  bar.className = "odds-bar";
+  const seats = view.state.seats;
+  const parts = values.map((x, p) => ({ x, cls: `odds-${p}`, text: KANJI[seats[p].wind],
+    title: `Seat ${p} (${WINDS[seats[p].wind]}): ${pct(x)}` }));
+  if (extra) parts.push(extra);
+  for (const part of parts) {
+    if (part.x <= 0) continue;
+    const seg = document.createElement("span");
+    seg.className = "seg " + part.cls;
+    seg.style.flexGrow = String(part.x);
+    seg.title = part.title;
+    if (part.x >= 0.08) seg.textContent = part.text === "draw" ? `draw ${pct(part.x)}` : `${part.text} ${pct(part.x)}`;
+    bar.appendChild(seg);
+  }
+  row.append(name, bar);
+  return row;
+}
+
+function renderOdds() {
+  const panel = $("#odds-panel");
+  const body = $("#odds-body");
+  const note = $("#odds-note");
+  const fresh = odds && oddsKey === currentOddsKey(view);
+  panel.hidden = !odds || !odds.available;
+  if (panel.hidden) return;
+  panel.classList.toggle("stale", !fresh);
+  body.replaceChildren();
+  if (odds.hidden) {
+    note.textContent = "Turn on “Show all hands” to see win odds: they are worked out from every player's hand.";
+    return;
+  }
+  const draw = (x) => ({ x, cls: "odds-draw", text: "draw", title: `No winner: ${pct(x)}` });
+  body.append(
+    oddsBar("Finish 1st", odds.first),
+    oddsBar("Win this hand", odds.win, draw(odds.draw)),
+    oddsBar("Wall favours", odds.wall.win, draw(odds.wall.draw)),
+  );
+  note.textContent = `Bots play the rest of the game ${odds.n} times from here, knowing every hand but not the wall. ` +
+    "“Wall favours” replays this hand on its real wall with slightly random play.";
 }
 
 // --- bot pacing --------------------------------------------------------------------
