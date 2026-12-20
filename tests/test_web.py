@@ -108,3 +108,12 @@ def test_http_smoke():
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_session_wall_stats_when_revealed():
+    s = Session()
+    s.new({"seed": 1, "seats": ["heuristic"] * 4, "reveal": True})
+    ws = s.view()["wall_stats"]
+    assert [r["seat"] for r in ws] == [0, 1, 2, 3]
+    s.reveal = False
+    assert "wall_stats" not in s.view()
