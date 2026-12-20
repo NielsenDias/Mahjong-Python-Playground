@@ -102,6 +102,15 @@ behaviour cloning below. `mahjong_playground.mjai.export_log` writes any game ba
 mjai, and `MjaiAgent` seats an mjai bot (Mortal and friends) at our table: it feeds the
 bot the events its seat may see and maps its reactions back to actions.
 
+**Playing Mortal.** Mortal (AGPL) is not bundled. Build its `libriichi`
+(`cargo build -p libriichi --lib --release`, then copy `target/release/libriichi.so` into
+`Mortal/mortal/`), grab a community checkpoint such as
+[Yuchen1457/mortal-582500](https://huggingface.co/Yuchen1457/mortal-582500) or
+[hhim8826/mortal3-b40c192](https://huggingface.co/hhim8826/mortal3-b40c192), and pass
+`mortal:/path/to/model.pth` anywhere a bot name goes, with `MORTAL_DIR` pointing at
+`Mortal/mortal`. It runs in-process at ~75 ms per decision on one CPU thread
+(`MORTAL_THREADS`), roughly 10 s per hanchan.
+
 - **Mahjong Soul**: [tensoul](https://github.com/Equim-chan/tensoul) /
   [tensoul-py](https://github.com/ssttkkl/tensoul-py) (log in, give the `paipu=` id), or
   the Tampermonkey log-download userscript listed in the
