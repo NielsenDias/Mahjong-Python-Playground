@@ -10,7 +10,8 @@ Python bindings is planned once the rules are complete (milestone M6).
 > **Status:** complete 4-player Riichi rules (M2): chi/pon/kan with kuikae, rinshan
 > and kan dora, call priority, riichi/ippatsu/double riichi, furiten, yaku-checked
 > tsumo/ron with scoring, exhaustive and abortive draws, and full hanchan/tonpuusen games
-> with uma/oka. Next: agents and a GUI (M3), then the RL interface (M4). See the
+> with uma/oka (M2), plus an agent API, baseline and heuristic bots, game logs with
+replay, and a local web GUI for play-testing (M3). Next: the RL interface (M4). See the
 > [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones).
 >
 > Throughput (uniformly random legal play over full games, CPython 3.12): **~670
@@ -43,6 +44,37 @@ while not game.over:
     legal = mask_to_list(game.legal_actions(p))  # legal actions as ints (81-action space)
     result = game.step(p, rng.choice(legal))  # RoundResult when the action ended a round
 print(game.scores, game.ranking, game.final_points)
+```
+
+### Play against the bots
+
+```bash
+python -m mahjong_playground.web     # opens the GUI in your browser (http://127.0.0.1:8765)
+python -m mahjong_playground.tui     # minimal terminal view for debugging (--watch, --replay)
+```
+
+The GUI runs in its own process: choose who sits in each seat (you or a bot), show all
+hands and the wall, watch bot-only games step by step with the heuristic bot's reasoning,
+set up a custom first hand, and download or replay game logs. Tile art:
+[FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)
+(public domain).
+
+### Agents and logs
+
+```python
+from mahjong_playground.agents import Agent, HeuristicAgent, RandomAgent
+from mahjong_playground.log import GameLog
+from mahjong_playground.runner import play_game
+
+
+class MyAgent(Agent):
+    def act(self, obs, mask):  # obs: own hand + public info only; mask: legal actions
+        return HeuristicAgent().act(obs, mask)
+
+
+game, log = play_game([MyAgent(), HeuristicAgent(), RandomAgent(1), RandomAgent(2)], seed=7)
+log.save("game.json")  # seed + rules + action list; replay recovers every state
+assert GameLog.load("game.json").replay().scores == game.scores
 ```
 
 A single round can be driven directly through `GameState` (`new_round()`, `to_act()`,
@@ -84,7 +116,8 @@ as a reference oracle in tests.
 ## Project layout
 
 ```
-src/mahjong_playground/   engine package
+src/mahjong_playground/   engine package (engine, game, agents, runner, log, tui)
+src/mahjong_playground/web/  local web GUI (stdlib HTTP server + static page)
 tests/                    pytest suite (fixed sizes; long fuzz runs use the `slow` marker)
 bench/                    throughput and micro-benchmarks
 docs/                     design docs

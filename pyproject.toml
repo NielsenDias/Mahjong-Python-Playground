@@ -11,6 +11,10 @@ license = "MIT"
 requires-python = ">=3.11"
 dependencies = ["mahjong==2.3.0", "numpy>=1.26"]
 
+[project.scripts]
+mahjong-gui = "mahjong_playground.web.server:main"
+mahjong-tui = "mahjong_playground.tui:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15"]
 

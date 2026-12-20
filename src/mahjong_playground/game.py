@@ -15,7 +15,12 @@ class Game:
     __slots__ = ("rules", "state", "scores", "round_wind", "kyoku", "honba", "sticks",
                  "history", "over", "ranking", "final_points")  # fmt: skip
 
-    def __init__(self, rules: RuleConfig = DEFAULT_RULES, seed: int = 0) -> None:
+    def __init__(
+        self,
+        rules: RuleConfig = DEFAULT_RULES,
+        seed: int = 0,
+        first_wall: list[int] | None = None,
+    ) -> None:
         self.rules = rules
         self.state = GameState(rules, seed)
         self.scores = [rules.start_points] * 4
@@ -27,7 +32,7 @@ class Game:
         self.over = False
         self.ranking: list[int] = []  # seats, first place first
         self.final_points: list[float] = []  # per seat, after uma/oka
-        self._start_round()
+        self._start_round(first_wall)  # a custom first wall does not consume the RNG
 
     def _start_round(self, wall: list[int] | None = None) -> None:
         self.state.new_round(wall=wall, dealer=self.kyoku, round_wind=self.round_wind,
