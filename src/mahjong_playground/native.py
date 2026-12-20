@@ -68,7 +68,7 @@ _rule_views: dict = {}
 def _score(closed, closed_aka, melds, win_type, win_red, is_tsumo, seat_wind, round_wind,
            dora, ura, honba, sticks, riichi, double_riichi, ippatsu, rinshan, chankan, haitei,
            houtei, tenhou, chiihou, aka, kuitan, kiriage):  # fmt: skip
-    """Scorer callback for the C++ core: the same library bridge as the Python engine."""
+    """Library scorer callback (see :func:`use_library_scorer`): the Python engine's bridge."""
     from .scoring import evaluate
 
     key = (aka, kuitan, kiriage)
@@ -90,8 +90,15 @@ def _score(closed, closed_aka, melds, win_type, win_red, is_tsumo, seat_wind, ro
             [str(y) for y in resp.yaku])  # fmt: skip
 
 
-if _core is not None:
-    _core.set_scorer(_score)
+def use_library_scorer(enable: bool = True) -> None:
+    """Score hands with the `mahjong` library (via :func:`_score`) instead of the native
+    C++ scorer (#59, the default). Process-wide; for debugging and cross-checks."""
+    _require().set_scorer(_score if enable else None)
+
+
+def score_hand(*args, **kwargs):
+    """Native scorer with :func:`_score`'s signature: None or the 10-tuple."""
+    return _require().score_hand(*args, **kwargs)
 
 
 class NativeGame:

@@ -60,10 +60,10 @@ jobs:
       - run: pip install dist/mahjong_playground_core-*.whl
       - name: Parity tests (Python <-> C++)
         timeout-minutes: 5
-        run: pytest -q tests/test_native.py
-      - name: Parity fuzz (bounded)
+        run: pytest -q tests/test_native.py tests/test_scorer.py
+      - name: Parity fuzz and 100k-hand scorer check (bounded)
         timeout-minutes: 5
-        run: pytest -q -m slow tests/test_native.py
+        run: pytest -q -m slow tests/test_native.py tests/test_scorer.py
       - name: Native env benchmark smoke run
         timeout-minutes: 2
         run: python bench/bench_env.py --native --envs 64 --steps 200

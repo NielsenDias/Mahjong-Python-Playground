@@ -69,10 +69,14 @@ struct ScoreOutput {
   int main = 0, main_bonus = 0, additional = 0, additional_bonus = 0, kyoutaku_bonus = 0;
   int total = 0;
   std::string yaku_level;
-  std::vector<std::string> yaku;
+  std::vector<std::string> yaku;  // names (set by a custom scorer), or empty: see yaku_ids
+  uint8_t yaku_ids[24];           // native scorer: library yaku ids, in order
+  int nyaku = 0, dora = 0, aka = 0, ura = 0;
 };
 using Scorer = std::function<void(const ScoreInput&, ScoreOutput&)>;
-void set_scorer(Scorer s);
+void set_scorer(Scorer s);  // empty = the native scorer (default)
+void native_score(const ScoreInput& in, ScoreOutput& out);  // score.cpp (#59)
+std::vector<std::string> yaku_names(const ScoreOutput& out);
 
 // --- hand evaluation ----------------------------------------------------------------
 extern const int TYPE_SUIT[34];

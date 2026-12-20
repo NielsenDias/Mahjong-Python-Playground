@@ -112,7 +112,9 @@ from mahjong_playground.native import NativeGame, NativeVectorEnv  # drop-in rep
 ```
 
 The C++ core reproduces the Python engine exactly: same seeds, masks, results and
-observations, checked by `tests/test_native.py`. See
+observations, checked by `tests/test_native.py`. Its scorer is a native port of the
+`mahjong` library's calculator, checked against the library hand by hand
+(`tests/test_scorer.py`), so the C++ path makes no Python calls. See
 [docs/performance.md](docs/performance.md).
 
 ### Analytics
