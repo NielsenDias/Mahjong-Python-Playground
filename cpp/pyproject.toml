@@ -1,0 +1,14 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "nanobind>=2.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "mahjong-playground-core"
+version = "0.1.0"
+description = "C++ core (engine, encoding, vectorized env) for mahjong-playground."
+requires-python = ">=3.11"
+license = "MIT"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+wheel.py-api = ""

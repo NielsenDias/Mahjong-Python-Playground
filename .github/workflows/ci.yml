@@ -44,3 +44,30 @@ jobs:
       - name: Env benchmark smoke run
         timeout-minutes: 2
         run: python bench/bench_env.py --envs 16 --steps 50
+
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e '.[dev]'
+      - name: Build C++ core wheel
+        run: pip wheel ./cpp -w dist --no-deps
+      - run: pip install dist/mahjong_playground_core-*.whl
+      - name: Parity tests (Python <-> C++)
+        timeout-minutes: 5
+        run: pytest -q tests/test_native.py
+      - name: Parity fuzz (bounded)
+        timeout-minutes: 5
+        run: pytest -q -m slow tests/test_native.py
+      - name: Native env benchmark smoke run
+        timeout-minutes: 2
+        run: python bench/bench_env.py --native --envs 64 --steps 200
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mahjong-playground-core-wheel
+          path: dist/mahjong_playground_core-*.whl

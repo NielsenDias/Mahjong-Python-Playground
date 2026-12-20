@@ -100,6 +100,21 @@ fixed seeds). `examples/selfplay_ppo.py` trains a masked PPO policy against bots
 frozen copies of itself. `python bench/bench_env.py` measures env throughput (~16k
 steps/s in process with encoding).
 
+### C++ core (optional)
+
+```bash
+pip install ./cpp                                  # builds mahjong_core (C++20, nanobind)
+python bench/bench_env.py --native --envs 256      # ~400k env steps/s with encoding
+```
+
+```python
+from mahjong_playground.native import NativeGame, NativeVectorEnv  # drop-in replacements
+```
+
+The C++ core reproduces the Python engine exactly: same seeds, masks, results and
+observations, checked by `tests/test_native.py`. See
+[docs/performance.md](docs/performance.md).
+
 ### Analytics
 
 ```bash

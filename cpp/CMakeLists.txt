@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.18...3.31)
+project(mahjong_core LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+find_package(Python 3.11 COMPONENTS Interpreter Development.Module REQUIRED)
+execute_process(
+  COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
+  OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
+find_package(nanobind CONFIG REQUIRED)
+nanobind_add_module(mahjong_core NB_STATIC src/mj.cpp src/bindings.cpp)
+target_compile_options(mahjong_core PRIVATE -O3 -Wall -Wextra)
+install(TARGETS mahjong_core LIBRARY DESTINATION .)

@@ -18,10 +18,15 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--workers", type=int, default=0, help="0 = in-process VectorEnv")
     ap.add_argument("--oracle", action="store_true")
+    ap.add_argument("--native", action="store_true", help="C++ core (pip install ./cpp)")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     kw = {"seed": 0, "oracle": args.oracle}
-    if args.workers:
+    if args.native:
+        from mahjong_playground.native import NativeVectorEnv
+
+        venv = NativeVectorEnv(args.envs, **kw)
+    elif args.workers:
         venv = SubprocVectorEnv(args.envs, num_workers=args.workers, **kw)
     else:
         venv = VectorEnv(args.envs, **kw)
@@ -36,7 +41,7 @@ def main() -> None:
     if args.workers:
         venv.close()
     n = args.steps * args.envs
-    res = {"envs": args.envs, "workers": args.workers, "oracle": args.oracle,
+    res = {"envs": args.envs, "workers": args.workers, "oracle": args.oracle, "native": args.native,
            "steps_per_s": round(n / dt), "us_per_step": round(dt / n * 1e6, 2)}  # fmt: skip
     print(json.dumps(res) if args.json else res)
 
