@@ -39,7 +39,12 @@ def make(name: str, seed: int = 0) -> Agent:
     """A fresh bot; its ``name`` is set to the registry name.
 
     ``ckpt:PATH`` (or ``ckpt:PATH?sample``) loads a trained network (needs torch).
+    ``mortal:PATH`` seats Mortal with that checkpoint (see :mod:`..mjai_bots`).
     """
+    if name.startswith("mortal:"):
+        from ..mjai_bots import mortal_agent
+
+        return mortal_agent(name[7:], name)
     if name.startswith("ckpt:"):
         from ..train.agent import load_agent
 
@@ -65,7 +70,7 @@ def resolve(names: str | list[str]) -> list[str]:
             sel = list(BOTS)
         elif n.startswith("tier") and n[4:].isdigit():
             sel = [b for b, s in BOTS.items() if s.tier == int(n[4:])]
-        elif n in BOTS or n.startswith("ckpt:"):
+        elif n in BOTS or n.startswith(("ckpt:", "mortal:")):
             sel = [n]
         else:
             raise KeyError(f"unknown bot {n!r}; known: {', '.join(sorted(BOTS))}")

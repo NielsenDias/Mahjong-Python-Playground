@@ -1,5 +1,7 @@
 """mjai export / bridge (#72)."""
 
+import os
+
 import pytest
 
 from mahjong_playground.actions import PASS
@@ -87,3 +89,15 @@ def test_visible_hides_hands():
     ev = {"type": "start_kyoku", "tehais": [["1m"] * 13] * 4}
     v = visible(ev, 2)
     assert v["tehais"][2] == ["1m"] * 13 and v["tehais"][0] == ["?"] * 13
+
+
+MORTAL_W = os.environ.get("MORTAL_WEIGHTS")
+
+
+@pytest.mark.skipif(not (MORTAL_W and os.environ.get("MORTAL_DIR")), reason="Mortal not set up")
+def test_mortal_plays_a_game():
+    from mahjong_playground.arena.registry import make
+
+    bot = make(f"mortal:{MORTAL_W}")
+    g, _ = play_game([bot] + [HeuristicAgent() for _ in range(3)], TONPUU, 5)
+    assert g.over and bot.fallbacks == 0 and bot.decisions > 20
