@@ -76,12 +76,16 @@ class Game:
         if self.rules.bust_ends_game and min(self.scores) < 0:
             end = True
         elif cur >= last:
-            dealer_top = self.scores[self.kyoku] == top and r.kind not in ABORTIVE_KINDS
+            # all-last or West extension
+            leader = min(range(4), key=lambda q: (-self.scores[q], q))  # seat-order tiebreak
             if renchan:
-                yame = cur == last and self.rules.agari_yame and dealer_top
-                sudden_death = cur > last  # West extension ends once someone reaches target
-                if (yame or sudden_death) and top >= target:
-                    end = True
+                # the dealer may keep playing; ends only by agari-yame / tenpai-yame
+                end = (
+                    self.rules.agari_yame
+                    and leader == self.kyoku
+                    and top >= target
+                    and r.kind not in ABORTIVE_KINDS
+                )
             elif top >= target or cur >= (last_wind + 1, 3):
                 end = True  # someone reached the target, or the extension round is over
 

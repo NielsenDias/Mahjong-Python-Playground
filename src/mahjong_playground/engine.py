@@ -482,6 +482,8 @@ class GameState:
         self.window_red = red
         s, w = TYPE_SUIT[t], TYPE_WEIGHT[t]
         houtei = self.tiles_left == 0
+        # the discard after a 4th kan by different players: only ron, then abort
+        suukaikan = self.rules.abortive_draws and self.kans == 4 and len(set(self.kan_owners)) > 1
         completes = 0
         pending = 0
         for q in ((p + 1) % 4, (p + 2) % 4, (p + 3) % 4):
@@ -500,7 +502,7 @@ class GameState:
                 completes |= 1 << q
                 if not self._furiten(q) and self._win_value(q, t, red, False, kind != W_DISCARD):
                     m |= 1 << RON
-            if kind == W_DISCARD and not self.riichi[q] and not houtei:
+            if kind == W_DISCARD and not self.riichi[q] and not houtei and not suukaikan:
                 n = c[t]
                 if n >= 2 and self.present[q] & ~_BIT[t]:  # kuikae: something else to discard
                     m |= 1 << PON
@@ -619,7 +621,7 @@ class GameState:
             if all(self.riichi):
                 self._end(RoundResult("suucha_riichi", renchan=True))
                 return
-            if self.kans == 4 and len(set(self.kan_owners)) > 1 and caller < 0:
+            if self.kans == 4 and len(set(self.kan_owners)) > 1:
                 self._end(RoundResult("suukaikan", renchan=True))
                 return
             if caller < 0 and not self.any_call and sum(map(len, self.discards)) == 4:
@@ -639,8 +641,7 @@ class GameState:
         t = self.window_tile
         called_red = self.window_red
         self.discards[p][-1] |= F_CALLED
-        self.any_call = True
-        self.ippatsu = [False] * 4
+        self._break_first_turn()
         rel = (p - q) % 4
         if action == PON:
             red = self._take_for_meld(q, t, 2) or called_red
@@ -674,9 +675,8 @@ class GameState:
         self.rinshan = False
 
     def _self_kan(self, p: int, t: int) -> None:
-        self.any_call = True
-        self.ippatsu = [False] * 4
         self.drawn[p] = -1 if self.drawn[p] >> 2 == t else self.drawn[p]
+        self.turn = p
         if self.counts[p][t] == 4:
             red = self._take_for_meld(p, t, 4)
             self.melds[p].append((ANKAN, t, 0, red))
@@ -684,20 +684,30 @@ class GameState:
             self.kan_owners.append(p)
             self.num_dora += 1 + self.pending_dora  # closed kan: kan dora at once
             self.pending_dora = 0
-            self.turn = p
-            self._open_window(W_CHANKAN_ANKAN, p, t, False)
+            self._break_first_turn()
+            if self.rules.kokushi_chankan_ankan:
+                self._open_window(W_CHANKAN_ANKAN, p, t, False)
+            else:
+                self._draw(p, rinshan=True)
         else:
-            i = next(i for i, m in enumerate(self.melds[p]) if m[0] == M_PON and m[1] == t)
+            # added kan: the tile can be robbed (chankan) before the kan takes effect, so
+            # ippatsu and the meld upgrade wait until the window passes
             red = self._take_for_meld(p, t, 1)
-            _, _, rel, meld_red = self.melds[p][i]
-            self.melds[p][i] = (SHOUMINKAN, t, rel, meld_red or red)
-            self.turn = p
             self._open_window(W_CHANKAN, p, t, red)
 
+    def _break_first_turn(self) -> None:
+        self.any_call = True
+        self.ippatsu = [False] * 4
+
     def _finish_shouminkan(self, p: int) -> None:
+        t = self.window_tile
+        i = next(i for i, m in enumerate(self.melds[p]) if m[0] == M_PON and m[1] == t)
+        _, _, rel, meld_red = self.melds[p][i]
+        self.melds[p][i] = (SHOUMINKAN, t, rel, meld_red or self.window_red)
         self.kans += 1
         self.kan_owners.append(p)
         self.pending_dora += 1
+        self._break_first_turn()
         self._draw(p, rinshan=True)
 
     # --- round end ----------------------------------------------------------------

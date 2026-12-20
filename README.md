@@ -7,13 +7,16 @@ Speed is the main design constraint. Every engine change is benchmarked
 (`bench/`). The Python engine is the reference implementation, and a C++ core with
 Python bindings is planned once the rules are complete (milestone M6).
 
-> **Status:** M1 core engine. Deal, draw, discard (incl. red fives), tsumo, ron with a
-> simultaneous call window, and exhaustive draw work. Chi/pon/kan, riichi, furiten, yaku
-> and scoring, and round progression are next (M2). See the
+> **Status:** complete 4-player Riichi rules (M2): chi/pon/kan with kuikae, rinshan
+> and kan dora, call priority, riichi/ippatsu/double riichi, furiten, yaku-checked
+> tsumo/ron with scoring, exhaustive and abortive draws, and full hanchan/tonpuusen games
+> with uma/oka. Next: agents and a GUI (M3), then the RL interface (M4). See the
 > [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones).
 >
-> Throughput (random legal play, CPython 3.12): **~1,970 rounds/s, ~7 µs per step**.
-> Shanten takes ~1 µs and agari ~0.15 µs, both table-based.
+> Throughput (uniformly random legal play over full games, CPython 3.12): **~670
+> rounds/s, ~17 µs per step**. Random play makes far more calls than real play does.
+> Shanten (~1 µs) and agari (~0.15 µs) use lookup tables. The `mahjong` library is only
+> used to score complete hands.
 
 ## Quickstart
 
@@ -31,17 +34,19 @@ pytest bench/ --benchmark-only                               # micro-benchmarks
 
 ```python
 import random
-from mahjong_playground import ROUND_END, GameState, RuleConfig, mask_to_list
+from mahjong_playground import Game, RuleConfig, mask_to_list
 
-g = GameState(RuleConfig(aka=True), seed=42)  # same seed + same actions => same game
+game = Game(RuleConfig(aka=True, game_length="hanchan"), seed=42)  # deterministic per seed
 rng = random.Random(0)
-g.new_round()
-while g.phase != ROUND_END:
-    p = g.to_act()[0]  # player whose decision is awaited
-    legal = mask_to_list(g.legal_actions(p))  # legal actions as ints (81-action space)
-    g.step(p, rng.choice(legal))
-print(g.result)  # RoundResult('ryuukyoku', ...) / tsumo / ron
+while not game.over:
+    p = game.to_act()[0]  # a player whose decision is awaited
+    legal = mask_to_list(game.legal_actions(p))  # legal actions as ints (81-action space)
+    result = game.step(p, rng.choice(legal))  # RoundResult when the action ended a round
+print(game.scores, game.ranking, game.final_points)
 ```
+
+A single round can be driven directly through `GameState` (`new_round()`, `to_act()`,
+`legal_actions()`, `step()`), which is what `Game` uses internally.
 
 The action space and engine design are described in
 [docs/architecture.md](docs/architecture.md).

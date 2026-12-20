@@ -133,6 +133,7 @@ def evaluate(
         options=OptionalRules(
             has_open_tanyao=rules.kuitan,
             has_aka_dora=rules.aka,
+            has_double_yakuman=False,  # Tenhou: 13-sided kokushi etc. are single yakuman
             kiriage=rules.kiriage_mangan,
         ),
     )

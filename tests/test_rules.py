@@ -157,6 +157,8 @@ def _shouminkan_round():
 def test_chankan_ron():
     g = _shouminkan_round()
     assert g.phase == CALL and g.to_act() == [3]
+    # the added kan has not taken effect while it can be robbed
+    assert g.melds[1][0][0] == M_PON and g.kans == 0
     g.step(3, RON)
     assert (g.result.kind, g.result.winners, g.result.loser) == ("ron", (3,), 1)
     assert "Chankan" in g.result.hands[0]["yaku"]
@@ -410,3 +412,55 @@ def test_full_random_games_conserve_points():
             g.step(p, rng.choice(mask_to_list(g.legal_actions(p))))
             assert sum(g.state.scores) + 1000 * g.state.sticks == 100000
         assert sum(g.scores) == 100000
+
+
+# --- review regressions ------------------------------------------------------------------
+
+
+def test_no_double_yakuman_for_13_sided_kokushi():
+    g = new(["1m2468p2468s2345z", "19m19p19s1234567z", FAR_B, "5789m5789p159s44z"],
+            draws="7z")  # fmt: skip
+    g.step(0, M(1))
+    g.step(1, RON)
+    assert g.result.deltas[1] == 32000
+
+
+def test_no_calls_on_discard_after_fourth_kan():
+    g = new(["3m2468p2468s2345z", "12m19p19s1234567z", FAR_B, "33m5789p5789s679s"],
+            draws="6z")  # fmt: skip
+    g.kans, g.kan_owners = 4, [0, 0, 0, 1]
+    g.step(0, M(3))  # seat3 could pon, seat1 could chi: neither is offered
+    assert g.result.kind == "suukaikan"
+
+
+KOKUSHI_WAIT_1M = "99m19p19s1234567z"
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_kokushi_chankan_on_ankan_is_configurable(allowed):
+    g = new(["1111m2468p2468s2z", KOKUSHI_WAIT_1M, "2468m357p2468s34z", "5789m5789p159s44z"],
+            draws="6z", rules=RuleConfig(kokushi_chankan_ankan=allowed))  # fmt: skip
+    g.step(0, SELF_KAN + M(1))
+    if allowed:
+        assert g.to_act() == [1] and can(g, 1, RON)
+    else:
+        assert g.phase == SELF and g.turn == 0 and g.drawn[0] == g.wall[122]
+
+
+def test_extension_dealer_renchan_continues_unless_dealer_leads():
+    g = Game(seed=1)
+    for _ in range(8):
+        _finish(g)
+    assert (g.round_wind, g.kyoku) == (2, 0)
+    _finish(g, "ryuukyoku", (), renchan=True, deltas=(-1000, 6000, -3000, -2000))
+    assert not g.over  # seat1 has 31000 but the dealer (seat0) keeps playing
+
+
+@pytest.mark.parametrize("yame", [True, False])
+def test_all_last_agari_yame(yame):
+    g = Game(RuleConfig(agari_yame=yame), seed=1)
+    for _ in range(7):
+        _finish(g)
+    assert (g.round_wind, g.kyoku) == (1, 3)
+    _finish(g, "tsumo", (3,), renchan=True, deltas=(-2000, -2000, -2000, 6000))
+    assert g.over == yame
