@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mahjong playground</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="app">
+  <section id="table-wrap" aria-label="Table">
+    <div id="table">
+      <div class="layer" data-pos="0"></div>
+      <div class="layer" data-pos="1"></div>
+      <div class="layer" data-pos="2"></div>
+      <div class="layer" data-pos="3"></div>
+      <div id="compass"></div>
+      <div id="actions" role="toolbar" aria-label="Your options"></div>
+    </div>
+    <div id="result" hidden></div>
+  </section>
+
+  <aside id="side">
+    <header>
+      <h1>Mahjong playground</h1>
+      <p id="status" aria-live="polite"></p>
+    </header>
+
+    <section id="controls">
+      <div class="row">
+        <label class="check"><input type="checkbox" id="reveal"> Show all hands</label>
+      </div>
+      <div class="row">
+        <label for="speed">Bot speed</label>
+        <input type="range" id="speed" min="0" max="1200" step="50" value="450">
+      </div>
+      <div class="row" id="watch-controls">
+        <button id="step">Step</button>
+        <button id="auto" aria-pressed="false">Autoplay</button>
+      </div>
+    </section>
+
+    <details id="new-game" open>
+      <summary>New game</summary>
+      <div id="seats"></div>
+      <div class="row">
+        <label for="seed">Seed</label>
+        <input type="number" id="seed" value="0" min="0">
+        <button id="random-seed" title="Pick a random seed">Random</button>
+      </div>
+      <details id="scenario">
+        <summary>Set up the first hand</summary>
+        <p class="hint">Tiles like <code>123m456p0s77z</code> (0 = red five). Blank fields are filled randomly.</p>
+        <div id="scenario-hands"></div>
+        <label>Next draws <input id="sc-draws" placeholder="e.g. 5p3s"></label>
+        <label>Dora indicator <input id="sc-dora" placeholder="e.g. 4m"></label>
+      </details>
+      <button id="start" class="primary">Start game</button>
+    </details>
+
+    <section id="decisions">
+      <h2>Last moves</h2>
+      <div id="last"></div>
+    </section>
+
+    <section id="wall-panel" hidden>
+      <h2>Wall</h2>
+      <div id="wall"></div>
+    </section>
+
+    <section>
+      <h2>Rounds</h2>
+      <table id="history"><tbody></tbody></table>
+    </section>
+
+    <section id="log-tools">
+      <h2>Game log</h2>
+      <div class="row">
+        <button id="download">Download log</button>
+        <label class="button" for="load">Open log…</label>
+        <input type="file" id="load" accept=".json,application/json" hidden>
+      </div>
+      <div id="replay" hidden>
+        <input type="range" id="replay-pos" min="0" value="0" aria-label="Replay position">
+        <div class="row">
+          <button id="replay-prev">Back</button>
+          <button id="replay-next">Forward</button>
+          <button id="replay-close">Close replay</button>
+        </div>
+        <p id="replay-info"></p>
+      </div>
+    </section>
+  </aside>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
