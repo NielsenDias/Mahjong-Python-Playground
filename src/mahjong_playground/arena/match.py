@@ -98,20 +98,54 @@ def load_records(path: str) -> dict[str, dict]:
     return out
 
 
+def cached_keys(path: str) -> set[str]:
+    """Keys in a JSONL cache without keeping the records."""
+    out: set[str] = set()
+    if os.path.exists(path):
+        with open(path) as f:
+            for line in f:
+                i = line.rfind('"key": "')
+                if i >= 0:
+                    out.add(line[i + 8 : line.index('"', i + 8)])
+    return out
+
+
+def iter_records(path: str, keys: set[str] | None = None):
+    """Stream records from a JSONL cache, optionally only those with ``keys``."""
+    seen: set[str] = set()
+    with open(path) as f:
+        for line in f:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            k = rec["key"]
+            if (keys is None or k in keys) and k not in seen:
+                seen.add(k)
+                yield rec
+
+
 def run(
     jobs: list[Job],
     rules: RuleConfig = DEFAULT_RULES,
     workers: int | None = None,
     cache: str | None = None,
     progress=None,
+    keep: bool = True,
 ) -> list[dict]:
     """Play every job (skipping cached ones) and return the records for ``jobs``.
 
     ``workers``: processes (default ``min(8, cpu_count - 1)``; 1 = in-process).
     ``progress(done, total)``: optional callback.
+    ``keep=False`` (needs ``cache``) only plays and appends: returns ``[]`` and never
+    holds the records in memory; read them back with :func:`iter_records`.
     """
     rk = rules_key(rules)
-    done = load_records(cache) if cache else {}
+    if keep:
+        done = load_records(cache) if cache else {}
+    else:
+        if not cache:
+            raise ValueError("keep=False needs a cache file")
+        done = dict.fromkeys(cached_keys(cache))
     keys = [job_key(j, rk) for j in jobs]
     todo = [(j, k) for j, k in zip(jobs, keys, strict=True) if k not in done]
     todo = list({k: (j, k) for j, k in todo}.values())  # dedupe
@@ -131,11 +165,11 @@ def run(
             results = pool.map(_worker, [(j, rules) for j, _ in todo], chunksize=chunk)
         for n, ((_, k), rec) in enumerate(zip(todo, results, strict=True), 1):
             rec["key"] = k
-            done[k] = rec
+            done[k] = rec if keep else None
             if sink:
                 sink.write(json.dumps(rec) + "\n")
                 if n % 64 == 0:
                     sink.flush()
             if progress:
                 progress(n, total)
-    return [done[k] for k in dict.fromkeys(keys)]
+    return [done[k] for k in dict.fromkeys(keys)] if keep else []
