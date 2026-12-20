@@ -64,6 +64,11 @@ jobs:
       - name: Parity fuzz and 100k-hand scorer check (bounded)
         timeout-minutes: 5
         run: pytest -q -m slow tests/test_native.py tests/test_scorer.py
+      - name: Training tests (CPU torch)
+        timeout-minutes: 6
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pytest -q tests/test_train.py
       - name: Native env benchmark smoke run
         timeout-minutes: 2
         run: python bench/bench_env.py --native --envs 64 --steps 200
