@@ -139,3 +139,11 @@ def test_extended_stats():
         assert r["riichi_wins"] + r["open_wins"] + r["dama_wins"] == r["wins"]
         assert r["tenpai_draws"] <= r["draws"]
         assert sum(r["yaku"].values()) >= r["wins"]
+
+
+def test_every_bot_has_a_blurb():
+    from mahjong_playground.arena.blurbs import BLURBS
+    from mahjong_playground.arena.registry import BOTS
+
+    assert set(BOTS) == set(BLURBS)
+    assert all(len(b) == 3 and all(b) for b in BLURBS.values())

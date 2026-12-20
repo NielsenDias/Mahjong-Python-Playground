@@ -17,6 +17,7 @@ import sys
 import time
 
 from ..config import RuleConfig
+from .blurbs import BLURBS
 from .match import Job, run
 from .registry import BOTS, resolve
 
@@ -297,6 +298,14 @@ def _bot_page(plt, name, m, ref, elo):
         sub += f"   |   Elo World {elo['elo']} ({elo['lo']}-{elo['hi']}), rank {elo['rank']}"
     fig.text(0.06, 0.918, sub, fontsize=8, color=MUTED)
 
+    blurb = BLURBS.get(name)
+    if blurb:
+        labels = ("The idea", "Why it could work", "Why it could fail")
+        for i, (lbl, txt) in enumerate(zip(labels, blurb, strict=True)):
+            y = 0.89 - i * 0.016
+            fig.text(0.06, y, lbl, fontsize=8, weight="bold", color=INK)
+            fig.text(0.22, y, txt, fontsize=8, color=INK)
+
     heads = [
         ("Average placement", "avg_rank", "num2", -1),
         ("Points per game", "avg_points", "num1", 1),
@@ -305,17 +314,17 @@ def _bot_page(plt, name, m, ref, elo):
     ]
     for i, (lbl, key, kind, good) in enumerate(heads):
         x = 0.06 + i * 0.225
-        fig.text(x, 0.875, fmt(m[key], kind), fontsize=20, color=INK)
+        fig.text(x, 0.815, fmt(m[key], kind), fontsize=20, color=INK)
         d = (m[key] - ref[key]) * good
         c = GOOD if d > 1e-9 else BAD if d < -1e-9 else MUTED
-        fig.text(x, 0.858, f"{lbl}", fontsize=8, color=MUTED)
-        fig.text(x, 0.845, f"{fmt_delta(m[key], ref[key], kind)} vs {REF}", fontsize=7.5,
+        fig.text(x, 0.798, f"{lbl}", fontsize=8, color=MUTED)
+        fig.text(x, 0.785, f"{fmt_delta(m[key], ref[key], kind)} vs {REF}", fontsize=7.5,
                  color=c)  # fmt: skip
 
-    _bars_placement(fig.add_axes((0.08, 0.6, 0.38, 0.19)), m, ref, name)
-    _hist_points(fig.add_axes((0.56, 0.6, 0.38, 0.19)), m, ref, name)
-    _dumbbell(fig.add_axes((0.18, 0.37, 0.28, 0.18)), m, ref, name)
-    _yaku(fig.add_axes((0.66, 0.37, 0.28, 0.18)), m, ref)
+    _bars_placement(fig.add_axes((0.08, 0.56, 0.38, 0.165)), m, ref, name)
+    _hist_points(fig.add_axes((0.56, 0.56, 0.38, 0.165)), m, ref, name)
+    _dumbbell(fig.add_axes((0.18, 0.36, 0.28, 0.145)), m, ref, name)
+    _yaku(fig.add_axes((0.66, 0.36, 0.28, 0.145)), m, ref)
     _table(fig, 0.305, m, ref, name)
     if m["opp_points"] is not None:
         fig.text(0.06, 0.012,
@@ -332,36 +341,32 @@ def _overview_table(plt, names, profs, ref, elos, page, pages):
         fig.text(0.06, 0.935, f"Every bot seated with three {REF} players. "
                  f"{REF}: {BOTS[REF].desc}." if REF in BOTS else "", fontsize=8,
                  color=MUTED)  # fmt: skip
-    ax = fig.add_axes((0.04, 0.03, 0.92, 0.89))
-    ax.axis("off")
     cols = ["bot", "tier", "Elo", "place", "pts/game", "win", "deal-in", "riichi", "call",
             "pts/win", "1st", "4th"]  # fmt: skip
-    rows = []
+    xs = [0.06, 0.31, 0.37, 0.44, 0.52, 0.59, 0.67, 0.74, 0.81, 0.88, 0.94, 1.0]
+    xs = [0.06] + [0.24 + (x - 0.31) * (0.94 - 0.24) / (1.0 - 0.31) for x in xs[1:]]
+    top, step = 0.915, min(0.0145, 0.885 / max(len(names), 1))
+    for x, c in zip(xs, cols, strict=True):
+        fig.text(x, top, c, fontsize=7, weight="bold", color=INK,
+                 ha="left" if c == "bot" else "right")  # fmt: skip
+    fig.add_artist(_hline(top - 0.004))
+    y = top - 0.004
     for b in names:
         m = profs[b]
         spec = BOTS.get(b)
         e = elos.get(b)
-        rows.append([b, str(spec.tier) if spec else "-", str(e["elo"]) if e else "-",
-                     f"{m['avg_rank']:.2f}", f"{m['avg_points']:+.1f}", fmt(m["win"], "pct"),
-                     fmt(m["deal_in"], "pct"), fmt(m["riichi"], "pct"), fmt(m["call"], "pct"),
-                     fmt(m["win_value"], "int"), fmt(m["ranks"][0], "pct"),
-                     fmt(m["ranks"][3], "pct")])  # fmt: skip
-    t = ax.table(rows, colLabels=cols, loc="upper left", cellLoc="right", colLoc="right",
-                 edges="horizontal",
-                 colWidths=[0.2, 0.05, 0.06, 0.07, 0.09, 0.07, 0.08, 0.07, 0.07, 0.09, 0.07,
-                            0.07])  # fmt: skip
-    t.auto_set_font_size(False)
-    t.set_fontsize(7)
-    t.scale(1, 1.12)
-    for (r, c), cell in t.get_celld().items():
-        cell.set_edgecolor(GRID)
-        cell.set_linewidth(0.4)
-        if c == 0:
-            cell._loc = "left"
-        if r == 0:
-            cell.set_text_props(weight="bold", color=INK)
-        elif names[r - 1] == ref:
-            cell.set_text_props(weight="bold", color=BOT)
+        row = [b, str(spec.tier) if spec else "-", str(e["elo"]) if e else "-",
+               f"{m['avg_rank']:.2f}", f"{m['avg_points']:+.1f}", fmt(m["win"], "pct"),
+               fmt(m["deal_in"], "pct"), fmt(m["riichi"], "pct"), fmt(m["call"], "pct"),
+               fmt(m["win_value"], "int"), fmt(m["ranks"][0], "pct"),
+               fmt(m["ranks"][3], "pct")]  # fmt: skip
+        y -= step
+        hi = b == ref
+        for x, v in zip(xs, row, strict=True):
+            fig.text(x, y + 0.0035, v, fontsize=6.6, color=BOT if hi else INK,
+                     weight="bold" if hi else "normal",
+                     ha="left" if x == xs[0] else "right")  # fmt: skip
+        fig.add_artist(_hline(y + 0.0005, GRID))
     fig.text(0.94, 0.015, f"{page + 1}/{pages}", fontsize=7, color=MUTED, ha="right")
     return fig
 
@@ -422,7 +427,7 @@ def write_pdf(path: str, profs: dict, ref: str, elos: dict) -> None:
 
     _style(plt)
     names = sorted(profs, key=lambda b: (profs[b]["avg_rank"], b))
-    per = 58
+    per = 64
     chunks = [names[i : i + per] for i in range(0, len(names), per)]
     with PdfPages(path) as pdf:
         for i, chunk in enumerate(chunks):
