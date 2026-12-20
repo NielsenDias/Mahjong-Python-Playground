@@ -8,6 +8,7 @@ Runs in its own process and talks to the engine only through the public ``Game``
 
 import argparse
 import json
+import os
 import threading
 import webbrowser
 from http import HTTPStatus
@@ -176,12 +177,15 @@ def state_view(st: GameState, viewer: int, reveal: bool) -> dict:
 class Session:
     def __init__(self) -> None:
         self.lock = threading.Lock()
+        self.odds_lock = threading.Lock()
         self.table: Table | None = None
         self.kinds: list[str] = []
         self.reveal = False
         self.round_end: dict | None = None
         self.last: list[dict | None] = [None] * 4
         self.replay: dict | None = None
+        self.round_start = 0  # index in the log where the current round began
+        self._odds_cache: dict = {}
         self.new({})
 
     def new(self, cfg: dict) -> None:
@@ -199,6 +203,7 @@ class Session:
         self.round_end = None
         self.last = [None] * 4
         self.replay = None
+        self.round_start = 0
 
     # -- helpers
 
@@ -223,6 +228,7 @@ class Session:
         if not in_call or a != 80:
             self.last[p] = {"action": a, "name": action_name(a)}
         if len(g.history) != n:  # the round ended; show its final state until "continue"
+            self.round_start = len(self.table.log.actions)
             pre.step(p, a, validate=False)
             r = pre.result
             self.round_end = {
@@ -308,6 +314,7 @@ class Session:
                 for w, k, h, r in g.history
             ],  # fmt: skip
             "seed": self.table.log.seed,
+            "n_actions": len(self.table.log.actions),
         }
         if self.reveal:
             v["wall_stats"] = self._wall_stats()
@@ -324,6 +331,60 @@ class Session:
             self._ws_key = key
             self._ws = analyze_wall(st.wall, True, st.dealer)
         return self._ws
+
+    # -- win odds
+
+    def odds_position(self) -> tuple | None:
+        """(position, visible) for the odds indicator, or None when there is nothing to show.
+
+        Odds use every hand, so in a game with a human they are only shown with all hands
+        revealed."""
+        from .. import odds
+
+        if not odds.available():
+            return None
+        if self.replay is not None:
+            gl = self.replay["log"]
+            idx = self.replay["index"]
+            g = gl.new_game()
+            start = 0
+            for i, x in enumerate(gl.actions[:idx]):
+                if g.step(x >> 7, x & 127) is not None:
+                    start = i + 1
+            if g.over:
+                return None
+            return odds.position(g, gl.actions[start:idx]), True
+        g = self.game
+        if g.over:
+            return None
+        visible = self.reveal or not self.humans()
+        return odds.position(g, self.table.log.actions[self.round_start :]), visible
+
+    def odds_view(self, pos: dict, visible: bool) -> dict:
+        """Live odds (hands known, wall unknown) and wall favour (real wall, noisy play)."""
+        from .. import odds
+
+        if not visible:
+            return {"available": True, "hidden": True}
+        threads = max(1, min(8, (os.cpu_count() or 2) // 2))
+        wall_key = ("wall", pos["round_wind"], pos["dealer"], pos["honba"], tuple(pos["wall"]))
+        live_key = ("live", wall_key[1:], len(pos["actions"]))
+        cache = self._odds_cache
+        if live_key not in cache:
+            cache[live_key] = odds.compute(pos, n=192, seed=len(pos["actions"]),
+                                           threads=threads)  # fmt: skip
+        if wall_key not in cache:
+            start = dict(pos, actions=[])
+            cache[wall_key] = odds.compute(start, n=256, reshuffle=False, eps=0.1,
+                                           full_game=False, threads=threads)  # fmt: skip
+        if len(cache) > 64:
+            for k in list(cache)[:-8]:
+                del cache[k]
+        live, wall = cache[live_key], cache[wall_key]
+        return {"available": True, "hidden": False, "n": live["n"],
+                "first": live["first"], "win": live["win"], "draw": live["draw"],
+                "deal_in": live["deal_in"], "avg_rank": live["avg_rank"],
+                "wall": {"win": wall["win"], "draw": wall["draw"], "n": wall["n"]}}  # fmt: skip
 
     # -- replay viewer
 
@@ -399,6 +460,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             with s.lock:
                 self._json(s.view())
+            return
+        if path == "/api/odds":
+            with s.lock:
+                got = s.odds_position()
+            if got is None:
+                self._json({"available": False})
+                return
+            with s.odds_lock:  # computed outside the session lock: bots keep playing
+                self._json(s.odds_view(*got))
             return
         if path == "/api/log":
             with s.lock:

@@ -10,6 +10,8 @@ execute_process(
   COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
   OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
 find_package(nanobind CONFIG REQUIRED)
-nanobind_add_module(mahjong_core NB_STATIC src/mj.cpp src/score.cpp src/bindings.cpp)
+nanobind_add_module(mahjong_core NB_STATIC src/mj.cpp src/score.cpp src/odds.cpp src/bindings.cpp)
 target_compile_options(mahjong_core PRIVATE -O3 -Wall -Wextra)
+find_package(Threads REQUIRED)
+target_link_libraries(mahjong_core PRIVATE Threads::Threads)
 install(TARGETS mahjong_core LIBRARY DESTINATION .)
