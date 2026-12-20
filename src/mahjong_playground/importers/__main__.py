@@ -1,0 +1,44 @@
+"""``python -m mahjong_playground.importers record.json ... [-o DIR]``
+
+Converts tenhou.net/6 JSON records (Tenhou, Mahjong Soul via tensoul or the download
+userscript, Riichi City via CityLogs) into playground logs, which open in the GUI's
+replay viewer (it also opens tenhou.net/6 files directly) and work with ``stats``.
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .tenhou6 import ImportError_, import_tenhou6
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Import tenhou.net/6 JSON game records")
+    ap.add_argument("records", nargs="+", type=Path, help="tenhou.net/6 .json files")
+    ap.add_argument("-o", "--out", type=Path, default=Path("."), help="output directory")
+    ap.add_argument("--strict", action="store_true", help="fail on score differences too")
+    args = ap.parse_args(argv)
+    args.out.mkdir(parents=True, exist_ok=True)
+    failed = 0
+    for path in args.records:
+        try:
+            res = import_tenhou6(json.loads(path.read_text(encoding="utf-8")))
+        except (ImportError_, json.JSONDecodeError, OSError) as e:
+            print(f"{path}: FAILED: {e}", file=sys.stderr)
+            failed += 1
+            continue
+        for w in res.warnings:
+            print(f"{path}: warning: {w}", file=sys.stderr)
+        if args.strict and res.warnings:
+            failed += 1
+            continue
+        out = args.out / f"{path.stem}.playground.json"
+        res.log.save(str(out))
+        game = res.log.replay()
+        print(f"{path} -> {out}: {len(game.history)} rounds, final scores {game.scores}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

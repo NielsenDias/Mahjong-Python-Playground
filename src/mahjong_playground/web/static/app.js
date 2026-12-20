@@ -454,7 +454,7 @@ function init() {
     try {
       await post("/api/replay/load", JSON.parse(await f.text()));
     } catch (err) {
-      $("#status").textContent = "That file is not a game log: " + err.message;
+      $("#status").textContent = "Could not open that file (expects a playground log or tenhou.net/6 JSON): " + err.message;
     }
     e.target.value = "";
   });
