@@ -13,15 +13,21 @@ class Game:
     """
 
     __slots__ = ("rules", "state", "scores", "round_wind", "kyoku", "honba", "sticks",
-                 "history", "over", "ranking", "final_points")  # fmt: skip
+                 "history", "over", "ranking", "final_points", "rounds")  # fmt: skip
 
     def __init__(
         self,
         rules: RuleConfig = DEFAULT_RULES,
         seed: int = 0,
         first_wall: list[int] | None = None,
+        rounds: list[dict] | None = None,
     ) -> None:
+        """``rounds`` scripts every round (imported games): a list of dicts with ``wall``,
+        ``dealer``, ``round_wind``, ``honba``, ``sticks`` and ``scores``. Each round starts
+        from its own setup instead of the rules' progression; the game ends after the last.
+        """
         self.rules = rules
+        self.rounds = rounds
         self.state = GameState(rules, seed)
         self.scores = [rules.start_points] * 4
         self.round_wind = 0
@@ -32,7 +38,18 @@ class Game:
         self.over = False
         self.ranking: list[int] = []  # seats, first place first
         self.final_points: list[float] = []  # per seat, after uma/oka
+        if rounds:
+            self._load_scripted(0)
+            first_wall = rounds[0]["wall"]
         self._start_round(first_wall)  # a custom first wall does not consume the RNG
+
+    def _load_scripted(self, i: int) -> None:
+        r = self.rounds[i]
+        self.kyoku = r["dealer"]
+        self.round_wind = r["round_wind"]
+        self.honba = r["honba"]
+        self.sticks = r["sticks"]
+        self.scores = list(r["scores"])
 
     def _start_round(self, wall: list[int] | None = None) -> None:
         self.state.new_round(wall=wall, dealer=self.kyoku, round_wind=self.round_wind,
@@ -70,6 +87,15 @@ class Game:
             self.honba = self.honba + 1 if renchan else 0
         else:  # exhaustive or abortive draw
             self.honba += 1
+
+        if self.rounds:
+            i = len(self.history)
+            if i < len(self.rounds):
+                self._load_scripted(i)
+                self._start_round(self.rounds[i]["wall"])
+            else:
+                self._finish_game()
+            return
 
         last_wind = 1 if self.rules.game_length == "hanchan" else 0
         cur = (self.round_wind, self.kyoku)

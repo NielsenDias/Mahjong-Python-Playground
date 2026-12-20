@@ -16,7 +16,7 @@ from .engine import ROUND_END
 from .game import Game
 from .tiles import tiles_to_string
 
-LOG_VERSION = 1
+LOG_VERSION = 2  # 2 adds ``rounds`` (scripted rounds of imported games); 1 still loads
 WIND_NAMES = "ESWN"
 
 
@@ -48,6 +48,8 @@ class GameLog:
     actions: list[int] = field(default_factory=list)
     first_wall: list[int] | None = None  # custom wall for the first round (scenarios)
     agents: list[str] = field(default_factory=list)
+    rounds: list[dict] | None = None  # per-round setup (wall, dealer, ...): see Game
+    source: dict | None = None  # where an imported game came from (format, reference)
 
     def record(self, seat: int, action: int) -> None:
         self.actions.append(seat << 7 | action)
@@ -64,11 +66,15 @@ class GameLog:
         }
         if self.first_wall is not None:
             d["first_wall"] = list(self.first_wall)
+        if self.rounds is not None:
+            d["rounds"] = self.rounds
+        if self.source is not None:
+            d["source"] = self.source
         return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "GameLog":
-        if d.get("version") != LOG_VERSION:
+        if d.get("version") not in (1, LOG_VERSION):
             raise ValueError(f"unsupported log version {d.get('version')!r}")
         return cls(
             seed=d["seed"],
@@ -76,6 +82,8 @@ class GameLog:
             actions=list(d["actions"]),
             first_wall=d.get("first_wall"),
             agents=list(d.get("agents", [])),
+            rounds=d.get("rounds"),
+            source=d.get("source"),
         )
 
     def to_json(self) -> str:
@@ -97,7 +105,7 @@ class GameLog:
     # --- replay ----------------------------------------------------------------------
 
     def new_game(self) -> Game:
-        return Game(self.rules, self.seed, first_wall=self.first_wall)
+        return Game(self.rules, self.seed, first_wall=self.first_wall, rounds=self.rounds)
 
     def iter_replay(self) -> Iterator[tuple[Game, int, int, object]]:
         """Yield ``(game, seat, action, round_result_or_None)`` after every action."""

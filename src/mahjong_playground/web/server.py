@@ -328,7 +328,12 @@ class Session:
     # -- replay viewer
 
     def load_replay(self, log: dict) -> None:
-        gl = GameLog.from_dict(log)
+        if isinstance(log, dict) and isinstance(log.get("log"), list):  # tenhou.net/6 record
+            from ..importers import import_tenhou6
+
+            gl = import_tenhou6(log).log
+        else:
+            gl = GameLog.from_dict(log)
         self.replay = {"log": gl, "index": 0}
 
     def seek(self, index: int) -> None:

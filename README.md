@@ -79,6 +79,28 @@ log.save("game.json")  # seed + rules + action list; replay recovers every state
 assert GameLog.load("game.json").replay().scores == game.scores
 ```
 
+### Import games from other clients
+
+Games from Tenhou, Mahjong Soul and Riichi City import from **tenhou.net/6 JSON**, the
+format their community tools export:
+
+- **Mahjong Soul**: [tensoul](https://github.com/Equim-chan/tensoul) /
+  [tensoul-py](https://github.com/ssttkkl/tensoul-py) (log in, give the `paipu=` id), or
+  the Tampermonkey log-download userscript listed in the
+  [riichi.moe library](https://repo.riichi.moe/library.html) (open the replay, press `s`).
+- **Riichi City**: [CityLogs](https://rc.honk.li/) (paste the log id).
+- **Tenhou**: the JSON of any tenhou.net/6 replay.
+
+```bash
+mahjong-import game.json other.json -o imported/   # -> imported/*.playground.json
+```
+
+Or open the tenhou.net/6 file directly with **Open log…** in the GUI. Each round's wall is
+rebuilt from the record and every action is replayed through the engine with legality
+checks, so imported games work everywhere playground logs do: the replay viewer, `stats`,
+and as human-play data. If our rules score a hand differently from the client's, the
+importer prints a warning, and the next round still starts from the record's scores.
+
 ### Reinforcement learning
 
 ```python
