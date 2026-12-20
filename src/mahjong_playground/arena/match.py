@@ -92,9 +92,11 @@ def load_records(path: str) -> dict[str, dict]:
     if os.path.exists(path):
         with open(path) as f:
             for line in f:
-                if line.strip():
+                try:
                     rec = json.loads(line)
-                    out[rec["key"]] = rec
+                except json.JSONDecodeError:
+                    continue  # blank or torn line from an interrupted run
+                out[rec["key"]] = rec
     return out
 
 
@@ -117,7 +119,10 @@ def iter_records(path: str, keys: set[str] | None = None):
         for line in f:
             if not line.strip():
                 continue
-            rec = json.loads(line)
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # torn line from an interrupted run
             k = rec["key"]
             if (keys is None or k in keys) and k not in seen:
                 seen.add(k)
@@ -153,7 +158,11 @@ def run(
     if workers is None:
         workers = max(1, min(8, (os.cpu_count() or 2) - 1))
     with ExitStack() as stack:
-        sink = stack.enter_context(open(cache, "a")) if cache else None
+        sink = stack.enter_context(open(cache, "a+")) if cache else None
+        if sink and sink.tell():
+            sink.seek(sink.tell() - 1)
+            if sink.read(1) != "\n":  # an interrupted run left a torn line
+                sink.write("\n")
         results: Iterable[dict]
         if workers <= 1 or total < 8:
             results = (play_job(j, rules) for j, _ in todo)
