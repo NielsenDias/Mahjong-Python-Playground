@@ -3,6 +3,7 @@
 mahjong-eloworld --bots all --seeds 8 -o results/
 """
 
+from . import bots  # noqa: F401  (registers the Elo World bots)
 from .match import pair_jobs, play_job, run, table_jobs
 from .rating import bradley_terry, matrix, pairwise, ratings
 from .registry import BOTS, BotSpec, make, register, resolve
