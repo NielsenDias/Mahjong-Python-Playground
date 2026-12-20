@@ -120,7 +120,7 @@ class GameState:
         "window_red", "completes", "call_masks", "call_choices", "pending",
         "riichi", "double_riichi", "ippatsu", "riichi_declaring", "riichi_mask",
         "declare_double", "temp_furiten", "riichi_furiten", "any_call", "after_call",
-        "kuikae_forbid", "rinshan", "result", "_wins",
+        "kuikae_forbid", "rinshan", "result", "_wins", "pao",
     )  # fmt: skip
 
     def __init__(self, rules: RuleConfig = DEFAULT_RULES, seed: int = 0) -> None:
@@ -210,6 +210,7 @@ class GameState:
         self.rinshan = False
         self.result = None
         self._wins: dict = {}
+        self.pao = [-1, -1, -1, -1]  # seat liable for this player's daisangen/daisuushii
         self._draw(dealer)
 
     # --- tile movement (hot path) -------------------------------------------------
@@ -647,11 +648,13 @@ class GameState:
             red = self._take_for_meld(q, t, 2) or called_red
             self.melds[q].append((M_PON, t, rel, red))
             self.open_melds[q] += 1
+            self._check_pao(q, t, p)
             self._after_call(q, _BIT[t])
         elif action == DAIMINKAN:
             red = self._take_for_meld(q, t, 3) or called_red
             self.melds[q].append((M_DAIMINKAN, t, rel, red))
             self.open_melds[q] += 1
+            self._check_pao(q, t, p)
             self.kans += 1
             self.kan_owners.append(q)
             self.pending_dora += 1
@@ -665,6 +668,15 @@ class GameState:
             self.melds[q].append((CHI, min(a, t), rel, red))
             self.open_melds[q] += 1
             self._after_call(q, self._chi_forbid(t, action))
+
+    def _check_pao(self, q: int, t: int, p: int) -> None:
+        """``p`` fed ``q`` the third dragon set or fourth wind set: ``p`` becomes liable."""
+        if not self.rules.pao or t < 27:
+            return
+        lo, need = (31, 3) if t >= 31 else (27, 4)
+        sets = sum(1 for kind, u, _r, _red in self.melds[q] if kind != CHI and lo <= u < lo + need)
+        if sets == need:
+            self.pao[q] = p
 
     def _after_call(self, q: int, forbid: int) -> None:
         self.turn = q
@@ -720,20 +732,39 @@ class GameState:
             honba, sticks = (self.honba, self.sticks) if first else (0, 0)
             resp = self._evaluate(w, t, red, tsumo, chankan, honba, sticks)
             cost = resp.cost
+            liable = self.pao[w]
             if tsumo:
                 gain = 0
+                base = []
                 for q in range(4):
                     if q == w:
                         continue
                     if w == self.dealer or q == self.dealer:
-                        pay = cost["main"] + cost["main_bonus"]
+                        base.append((q, cost["main"], cost["main_bonus"]))
                     else:
-                        pay = cost["additional"] + cost["additional_bonus"]
-                    deltas[q] -= pay
-                    gain += pay
+                        base.append((q, cost["additional"], cost["additional_bonus"]))
+                if liable >= 0:  # pao: the liable seat pays one yakuman and all honba
+                    y = 48000 if w == self.dealer else 32000
+                    v = sum(b for _q, b, _h in base)
+                    for q, b, h in base:
+                        pay = b * (v - y) // v
+                        if q == liable:
+                            pay += y
+                        deltas[q] -= pay
+                        deltas[liable] -= h
+                        gain += pay + h
+                else:
+                    for q, b, h in base:
+                        deltas[q] -= b + h
+                        gain += b + h
             else:
                 gain = cost["main"] + cost["main_bonus"]
-                deltas[loser] -= gain
+                if 0 <= liable != loser:  # pao: half of one yakuman from the liable seat
+                    half = min(cost["main"], 48000 if w == self.dealer else 32000) // 2
+                    deltas[liable] -= half
+                    deltas[loser] -= gain - half
+                else:
+                    deltas[loser] -= gain
             deltas[w] += gain + cost["kyoutaku_bonus"]
             hands.append({
                 "han": resp.han,
@@ -770,6 +801,7 @@ class GameState:
                 houtei=not tsumo and not chankan and self.tiles_left == 0,
                 tenhou=tsumo and first and p == self.dealer,
                 chiihou=tsumo and first and p != self.dealer,
+                renhou=not tsumo and first and p != self.dealer and self.rules.renhou != "off",
             )  # fmt: skip
         finally:
             if not tsumo:
@@ -865,4 +897,5 @@ class GameState:
         n.rinshan = self.rinshan
         n.result = self.result  # immutable once set
         n._wins = {}
+        n.pao = self.pao[:]
         return n

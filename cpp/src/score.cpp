@@ -17,7 +17,7 @@ namespace {
 // yaku ids = the library's yaku_id
 enum : uint8_t {
   Y_TSUMO = 0, Y_RIICHI = 1, Y_IPPATSU = 3, Y_CHANKAN = 4, Y_RINSHAN = 5, Y_HAITEI = 6,
-  Y_HOUTEI = 7, Y_DABURU_RIICHI = 8, Y_PINFU = 12, Y_TANYAO = 13, Y_IIPEIKO = 14,
+  Y_HOUTEI = 7, Y_DABURU_RIICHI = 8, Y_RENHOU = 11, Y_PINFU = 12, Y_TANYAO = 13, Y_IIPEIKO = 14,
   Y_HAKU = 15, Y_HATSU = 16, Y_CHUN = 17, Y_SEAT_WIND = 18, Y_ROUND_WIND = 22,
   Y_SANSHOKU = 26, Y_ITTSU = 27, Y_CHANTAI = 28, Y_HONROTO = 29, Y_TOITOI = 30,
   Y_SANANKOU = 31, Y_SANKANTSU = 32, Y_SANSHOKU_DOUKO = 33, Y_CHIITOITSU = 34,
@@ -25,7 +25,8 @@ enum : uint8_t {
   Y_KOKUSHI = 100, Y_CHUUREN = 101, Y_SUUANKOU = 102, Y_DAISANGEN = 103,
   Y_SHOSUUSHI = 104, Y_RYUISOU = 105, Y_SUUKANTSU = 106, Y_TSUISOU = 107,
   Y_CHINROTO = 108, Y_DAISUUSHI = 111, Y_DABURU_KOKUSHI = 112, Y_SUUANKOU_TANKI = 113,
-  Y_DABURU_CHUUREN = 114, Y_TENHOU = 115, Y_CHIIHOU = 116, Y_DORA = 120,
+  Y_DABURU_CHUUREN = 114, Y_TENHOU = 115, Y_CHIIHOU = 116, Y_RENHOU_YAKUMAN = 117,
+  Y_DORA = 120,
   Y_AKA_DORA = 121, Y_URA_DORA = 122
 };
 
@@ -87,6 +88,8 @@ YakuInfo yinfo(int id) {
     case Y_DABURU_CHUUREN: return {0, 13, "Daburu Chuuren Poutou"};
     case Y_TENHOU: return {0, 13, "Tenhou"};
     case Y_CHIIHOU: return {0, 13, "Chiihou"};
+    case Y_RENHOU: return {0, 5, "Renhou"};
+    case Y_RENHOU_YAKUMAN: return {0, 13, "Renhou (yakuman)"};
     default: return {0, 0, "?"};
   }
 }
@@ -480,6 +483,7 @@ void native_score(const ScoreInput& in, ScoreOutput& out) {
       if (in.chankan) add(Y_CHANKAN);
       if (in.haitei) add(Y_HAITEI);
       if (in.houtei) add(Y_HOUTEI);
+      if (in.renhou) add(in.renhou_yakuman ? Y_RENHOU_YAKUMAN : Y_RENHOU);
       if (in.tenhou) add(Y_TENHOU);
       if (in.chiihou) add(Y_CHIIHOU);
       bool one_suit = suit_mask == 1 || suit_mask == 2 || suit_mask == 4;
@@ -673,6 +677,7 @@ void native_score(const ScoreInput& in, ScoreOutput& out) {
     if (sum == 14 && prod == 2) {
       cand.nyaku = 0;
       cand.yaku[cand.nyaku++] = tiles[win] == 2 ? Y_DABURU_KOKUSHI : Y_KOKUSHI;
+      if (in.renhou && in.renhou_yakuman) cand.yaku[cand.nyaku++] = Y_RENHOU_YAKUMAN;
       if (in.tenhou) cand.yaku[cand.nyaku++] = Y_TENHOU;
       if (in.chiihou) cand.yaku[cand.nyaku++] = Y_CHIIHOU;
       cand.han = 13 * cand.nyaku;

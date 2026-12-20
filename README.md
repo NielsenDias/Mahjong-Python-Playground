@@ -213,6 +213,12 @@ configurable through a rules config (#28):
 - 25,000 starting points, 30,000 return, uma configurable
 - Red fives, open tanyao (kuitan), and multiple ron vs. atamahane: configurable
 - Abortive draws: configurable
+- Pao (Tenhou): feeding the call that completes someone's third dragon set or fourth
+  wind set makes you liable for daisangen / daisuushii. On tsumo you pay the yakuman
+  and the honba. On ron by someone else you pay half and the discarder pays the rest
+  plus honba. Turn off with `pao=False`.
+- Renhou (ron before your first draw): off like Tenhou, or `renhou="mangan"` /
+  `"yakuman"`
 
 ## Tile encoding
 
@@ -256,7 +262,7 @@ examples/                 usage examples for the `mahjong` library
 | M4 RL Training Interface | PettingZoo env, observations, vectorized self-play |
 | M5 Analytics | game statistics, wall analysis |
 | M6 Performance & C++ Port | profiling, C++ core, bindings, parity tests |
-| M7 Backlog | sounds, export, mjai, sanma, pao, more speed |
+| M7 Backlog | sounds, export, mjai, sanma, more speed |
 | M8 Training Pipeline | PyTorch self-play, league, warm start from real games |
 | M9 Elo World | 60+ weird bots, tournaments, ratings, head-to-head matrix |
 

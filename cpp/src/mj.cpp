@@ -388,6 +388,7 @@ void GameState::new_round(const uint8_t* w, int dealer_, int round_wind_, const 
   riichi_mask = 0;
   declare_double = false;
   any_call = false;
+  for (int q = 0; q < 4; q++) pao[q] = -1;
   after_call = false;
   kuikae_forbid = 0;
   rinshan = false;
@@ -578,6 +579,8 @@ void GameState::evaluate(int p, int t, bool red, bool tsumo, bool chankan, int h
   in.houtei = !tsumo && !chankan && tiles_left() == 0;
   in.tenhou = tsumo && first && p == dealer;
   in.chiihou = tsumo && first && p != dealer;
+  in.renhou = !tsumo && first && p != dealer && rules.renhou != 0;
+  in.renhou_yakuman = rules.renhou == 2;
   in.aka_rule = rules.aka;
   in.kuitan = rules.kuitan;
   in.kiriage = rules.kiriage_mangan;
@@ -889,6 +892,17 @@ void GameState::resolve_window() {
     draw((p + 1) % 4, false);
 }
 
+void GameState::check_pao(int q, int t, int p) {
+  if (!rules.pao || t < 27) return;
+  const int lo = t >= 31 ? 31 : 27, need = t >= 31 ? 3 : 4;
+  int sets = 0;
+  for (int i = 0; i < nmelds[q]; i++) {
+    const Meld& m = melds[q][i];
+    if (m.kind != M_CHI && m.t >= lo && m.t < lo + need) sets++;
+  }
+  if (sets == need) pao[q] = p;
+}
+
 void GameState::call(int q, int action, int p) {
   int t = window_tile;
   bool called_red = window_red;
@@ -899,11 +913,13 @@ void GameState::call(int q, int action, int p) {
     bool red = take_for_meld(q, t, 2) || called_red;
     melds[q][nmelds[q]++] = Meld{M_PON, (uint8_t)t, rel, red};
     open_melds[q]++;
+    check_pao(q, t, p);
     after_call_(q, tbit(t));
   } else if (action == DAIMINKAN) {
     bool red = take_for_meld(q, t, 3) || called_red;
     melds[q][nmelds[q]++] = Meld{M_DAIMINKAN, (uint8_t)t, rel, red};
     open_melds[q]++;
+    check_pao(q, t, p);
     kan_owners[kans++] = q;
     pending_dora++;
     drawn[q] = -1;
@@ -987,17 +1003,39 @@ void GameState::win(const int* winners, int n, int loser, int t, bool red, bool 
     int w = winners[i];
     ScoreOutput& out = outs[i];
     int gain = 0;
+    const int liable = pao[w];
+    const int y = w == dealer ? 48000 : 32000;  // one yakuman: the liable part
     if (tsumo) {
+      int base[4] = {0, 0, 0, 0}, bonus[4] = {0, 0, 0, 0}, v = 0;
       for (int q = 0; q < 4; q++) {
         if (q == w) continue;
-        int pay = (w == dealer || q == dealer) ? out.main + out.main_bonus
-                                               : out.additional + out.additional_bonus;
-        r.deltas[q] -= pay;
-        gain += pay;
+        const bool main = w == dealer || q == dealer;
+        base[q] = main ? out.main : out.additional;
+        bonus[q] = main ? out.main_bonus : out.additional_bonus;
+        v += base[q];
+      }
+      for (int q = 0; q < 4; q++) {
+        if (q == w) continue;
+        if (liable >= 0) {  // pao: the liable seat pays one yakuman and all honba
+          int pay = (int)((long long)base[q] * (v - y) / v);
+          if (q == liable) pay += y;
+          r.deltas[q] -= pay;
+          r.deltas[liable] -= bonus[q];
+          gain += pay + bonus[q];
+        } else {
+          r.deltas[q] -= base[q] + bonus[q];
+          gain += base[q] + bonus[q];
+        }
       }
     } else {
       gain = out.main + out.main_bonus;
-      r.deltas[loser] -= gain;
+      if (liable >= 0 && liable != loser) {  // pao: half of one yakuman from the liable seat
+        const int half = std::min(out.main, y) / 2;
+        r.deltas[liable] -= half;
+        r.deltas[loser] -= gain - half;
+      } else {
+        r.deltas[loser] -= gain;
+      }
     }
     r.deltas[w] += gain + out.kyoutaku_bonus;
     HandValue hv;
