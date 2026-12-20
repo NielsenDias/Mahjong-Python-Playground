@@ -15,6 +15,7 @@ dependencies = ["mahjong==2.3.0", "numpy>=1.26"]
 mahjong-gui = "mahjong_playground.web.server:main"
 mahjong-tui = "mahjong_playground.tui:main"
 mahjong-import = "mahjong_playground.importers.__main__:main"
+mahjong-eloworld = "mahjong_playground.arena.__main__:main"
 
 [project.optional-dependencies]
 rl = ["pettingzoo>=1.24", "gymnasium>=0.29"]

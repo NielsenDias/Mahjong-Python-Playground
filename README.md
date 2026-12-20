@@ -24,8 +24,8 @@ analytics: per-agent statistics from logs and wall/seat-bias analysis (M5). See 
 ## Quickstart
 
 ```bash
-python -m venv .venv && . .venv/bin/activate   # or: uv venv && uv pip install -e '.[dev]'
-pip install -e '.[dev]'
+uv venv && . .venv/bin/activate && uv pip install -e '.[dev]'
+# without uv: python -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
 
 pytest                         # fast test suite
 pytest -m slow                 # long-running fuzz tests (bounded)
@@ -152,6 +152,21 @@ ukeire, dora, and draws to tenpai when each seat plays alone on its own draws. I
 runs a chi-square test of shuffle uniformity per wall position. Over 300 seeds no seat
 bias shows beyond noise, and the shuffle's z-scores match Python's `random.shuffle`.
 
+### Elo World (bot tournaments)
+
+```bash
+mahjong-eloworld --list                         # registered bots
+mahjong-eloworld --bots all --seeds 8 -o ew/    # round-robin + ratings + ew/report.html
+mahjong-eloworld --bots tier1,heuristic --tables 100 --tonpuusen -o ew/
+```
+
+Every pair of bots plays duplicate games: seats A B A B and B A B A over the same seeds,
+so neither side gets luckier walls. `--tables` adds random four-bot tables. Ratings are a
+Bradley-Terry fit of who placed above whom, on the Elo scale, with bootstrap confidence
+intervals. The HTML report has the leaderboard and a head-to-head heatmap. Games are
+cached in `games.jsonl`, so adding a bot only plays its new games. New bots register with
+`@register(name, tier, desc)` in `mahjong_playground.arena.registry`.
+
 A single round can be driven directly through `GameState` (`new_round()`, `to_act()`,
 `legal_actions()`, `step()`), which is what `Game` uses internally.
 
@@ -193,6 +208,7 @@ as a reference oracle in tests.
 ```
 src/mahjong_playground/   engine package (engine, game, agents, runner, log, tui)
 src/mahjong_playground/web/  local web GUI (stdlib HTTP server + static page)
+src/mahjong_playground/arena/  bot registry, duplicate tournaments, ratings, reports
 tests/                    pytest suite (fixed sizes; long fuzz runs use the `slow` marker)
 bench/                    throughput and micro-benchmarks
 docs/                     design docs
@@ -210,6 +226,9 @@ examples/                 usage examples for the `mahjong` library
 | M4 RL Training Interface | PettingZoo env, observations, vectorized self-play |
 | M5 Analytics | game statistics, wall analysis |
 | M6 Performance & C++ Port | profiling, C++ core, bindings, parity tests |
+| M7 Backlog | sounds, export, mjai, sanma, pao, more speed |
+| M8 Training Pipeline | PyTorch self-play, league, warm start from real games |
+| M9 Elo World | 60+ weird bots, tournaments, ratings, head-to-head matrix |
 
 ## License
 

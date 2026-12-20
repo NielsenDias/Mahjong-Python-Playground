@@ -9,7 +9,8 @@ opponents fill the other seats), which removes seat/dealer bias.
 import argparse
 from collections.abc import Callable, Iterable
 
-from .agents import Agent, HeuristicAgent, RandomAgent, RuleBasedAgent
+from .agents import Agent, HeuristicAgent
+from .arena.registry import BOTS
 from .config import DEFAULT_RULES, RuleConfig
 from .engine import WIN_KINDS
 from .runner import Table
@@ -55,12 +56,8 @@ def evaluate(
     }
 
 
-AGENTS = {
-    "random": lambda s: RandomAgent(s),
-    "heuristic": lambda s: HeuristicAgent(),
-    "tsumogiri": lambda s: RuleBasedAgent(tsumogiri=True, seed=s),
-    "caller": lambda s: RuleBasedAgent("both", "honors", seed=s),
-}
+#: every registered bot (see arena.registry), by name
+AGENTS = {name: spec.factory for name, spec in BOTS.items()}
 
 
 def main(argv=None) -> None:
