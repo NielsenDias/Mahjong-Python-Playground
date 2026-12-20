@@ -15,3 +15,5 @@ dist/
 
 # benchmark outputs
 bench/results/
+cpp/build/
+dist/
