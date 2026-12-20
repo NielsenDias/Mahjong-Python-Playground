@@ -142,6 +142,31 @@ bot in the arena or evaluate as `ckpt:PATH` (greedy) or `ckpt:PATH?sample`. Memo
 about `envs x steps x 7 KB` for the rollout (~56 MB by default). On CPU expect ~2k
 steps/s.
 
+#### Warm start from human games (behaviour cloning)
+
+`mahjong-bc` learns to imitate human play from mjai logs, the format Mortal trains on.
+Tenhou Houou (Phoenix room) corpora are public on Hugging Face, for example
+[hhim8826/tenhou-houou-mjai](https://huggingface.co/datasets/hhim8826/tenhou-houou-mjai)
+(parquet, ~300 MB and ~96k games per shard). The repo downloads nothing itself; fetch a
+shard and point `prepare` at it:
+
+```bash
+curl -L -o data/houou/shard0.parquet \
+  https://huggingface.co/datasets/hhim8826/tenhou-houou-mjai/resolve/main/data/tenhou-release-00000.parquet
+mahjong-bc prepare data/houou/shard0.parquet -o data/houou0.npz --workers 8  # ~10 min
+mahjong-bc train data/houou0.npz -o runs/bc --steps 50000
+mahjong-train --resume runs/bc/best.pt --bots 3 --updates 500 -o runs/ppo_bc  # PPO from there
+```
+
+`prepare` replays every game through the engine (games that don't replay under our rules
+are skipped, about 0.1%) and stores each round compactly (wall, setup and actions;
+about 0.5 KB a round). `train` replays rounds in the C++ core and trains on every real
+decision (any time more than one action is legal, including passing on calls). The policy
+learns the human move, and the value head learns the PPO return. It reports validation
+accuracy overall, on discards, on call decisions and on riichi decisions. Training is
+compute-bound on CPU, at ~5k decisions/s with the default 48-channel net. mjai files
+(`.mjson`, `.jsonl`, `.gz`) work too.
+
 ### C++ core (optional)
 
 ```bash

@@ -18,10 +18,11 @@ mahjong-import = "mahjong_playground.importers.__main__:main"
 mahjong-eloworld = "mahjong_playground.arena.__main__:main"
 mahjong-train = "mahjong_playground.train.ppo:main"
 mahjong-profile = "mahjong_playground.arena.profile:main"
+mahjong-bc = "mahjong_playground.train.bc:main"
 
 [project.optional-dependencies]
 rl = ["pettingzoo>=1.24", "gymnasium>=0.29"]
-train = ["torch>=2.2"]
+train = ["torch>=2.2", "pyarrow>=14"]
 report = ["matplotlib>=3.7"]
 dev = ["pytest>=8", "pytest-benchmark>=5", "ruff>=0.15", "pettingzoo>=1.24", "gymnasium>=0.29"]
 
