@@ -146,7 +146,9 @@ NB_MODULE(mahjong_core, m) {
       .def_rw("kiriage_mangan", &mj::Rules::kiriage_mangan)
       .def_rw("agari_yame", &mj::Rules::agari_yame)
       .def_rw("kokushi_chankan_ankan", &mj::Rules::kokushi_chankan_ankan)
-      .def_rw("bust_ends_game", &mj::Rules::bust_ends_game);
+      .def_rw("bust_ends_game", &mj::Rules::bust_ends_game)
+      .def_rw("pao", &mj::Rules::pao)
+      .def_rw("renhou", &mj::Rules::renhou);
 
   m.def("set_scorer", [](nb::object fn) {
     // None restores the native scorer (#59, the default).
@@ -179,7 +181,8 @@ NB_MODULE(mahjong_core, m) {
           fn(closed, in.closed_aka, melds, in.win_type, in.win_red, in.is_tsumo, in.seat_wind,
              in.round_wind, ints(in.dora, in.ndora), ints(in.ura, in.ndora), in.honba,
              in.sticks, in.riichi, in.double_riichi, in.ippatsu, in.rinshan, in.chankan,
-             in.haitei, in.houtei, in.tenhou, in.chiihou, in.aka_rule, in.kuitan, in.kiriage);
+             in.haitei, in.houtei, in.tenhou, in.chiihou, in.aka_rule, in.kuitan, in.kiriage,
+             in.renhou, in.renhou_yakuman);
       if (res.is_none()) {
         out.ok = false;
         return;
@@ -209,7 +212,7 @@ NB_MODULE(mahjong_core, m) {
          const std::vector<int>& dora, const std::vector<int>& ura, int honba, int sticks,
          bool riichi, bool double_riichi, bool ippatsu, bool rinshan, bool chankan, bool haitei,
          bool houtei, bool tenhou, bool chiihou, bool aka, bool kuitan,
-         bool kiriage) -> nb::object {
+         bool kiriage, bool renhou, bool renhou_yakuman) -> nb::object {
         if (closed.size() != 34) throw std::invalid_argument("closed: 34 counts");
         if (melds.size() > 4) throw std::invalid_argument("at most 4 melds");
         if (dora.size() > 5 || ura.size() > dora.size())
@@ -262,6 +265,8 @@ NB_MODULE(mahjong_core, m) {
         in.aka_rule = aka;
         in.kuitan = kuitan;
         in.kiriage = kiriage;
+        in.renhou = renhou;
+        in.renhou_yakuman = renhou_yakuman;
         mj::ScoreOutput out;
         mj::native_score(in, out);
         if (!out.ok) return nb::none();
@@ -276,7 +281,8 @@ NB_MODULE(mahjong_core, m) {
       nb::arg("dora"), nb::arg("ura"), nb::arg("honba"), nb::arg("sticks"), nb::arg("riichi"),
       nb::arg("double_riichi"), nb::arg("ippatsu"), nb::arg("rinshan"), nb::arg("chankan"),
       nb::arg("haitei"), nb::arg("houtei"), nb::arg("tenhou"), nb::arg("chiihou"),
-      nb::arg("aka"), nb::arg("kuitan"), nb::arg("kiriage"));
+      nb::arg("aka"), nb::arg("kuitan"), nb::arg("kiriage"), nb::arg("renhou") = false,
+      nb::arg("renhou_yakuman") = false);
 
   m.def("init_tables", &mj::init_tables);
   m.def("shanten", [](const std::vector<int>& c, int melds_needed) {
@@ -424,6 +430,7 @@ NB_MODULE(mahjong_core, m) {
       .def_prop_ro("drawn", [](const mj::GameState& s) { return ints(s.drawn, 4); })
       .def_prop_ro("discards", &state_discards)
       .def_prop_ro("melds", &state_melds)
+      .def_prop_ro("pao", [](const mj::GameState& s) { return ints(s.pao, 4); })
       .def_prop_ro("riichi", [](const mj::GameState& s) { return bools(s.riichi); })
       .def_prop_ro("ippatsu", [](const mj::GameState& s) { return bools(s.ippatsu); })
       .def_prop_ro("temp_furiten", [](const mj::GameState& s) { return bools(s.temp_furiten); })

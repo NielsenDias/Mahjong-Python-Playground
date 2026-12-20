@@ -59,6 +59,8 @@ def make_rules(rules: RuleConfig = DEFAULT_RULES):
     r.agari_yame = rules.agari_yame
     r.kokushi_chankan_ankan = rules.kokushi_chankan_ankan
     r.bust_ends_game = rules.bust_ends_game
+    r.pao = rules.pao
+    r.renhou = ("off", "mangan", "yakuman").index(rules.renhou)
     return r
 
 
@@ -67,20 +69,23 @@ _rule_views: dict = {}
 
 def _score(closed, closed_aka, melds, win_type, win_red, is_tsumo, seat_wind, round_wind,
            dora, ura, honba, sticks, riichi, double_riichi, ippatsu, rinshan, chankan, haitei,
-           houtei, tenhou, chiihou, aka, kuitan, kiriage):  # fmt: skip
+           houtei, tenhou, chiihou, aka, kuitan, kiriage, renhou=False,
+           renhou_yakuman=False):  # fmt: skip
     """Library scorer callback (see :func:`use_library_scorer`): the Python engine's bridge."""
     from .scoring import evaluate
 
-    key = (aka, kuitan, kiriage)
+    key = (aka, kuitan, kiriage, renhou_yakuman)
     rules = _rule_views.get(key)
     if rules is None:
-        rules = _rule_views[key] = SimpleNamespace(aka=aka, kuitan=kuitan, kiriage_mangan=kiriage)
+        rules = _rule_views[key] = SimpleNamespace(
+            aka=aka, kuitan=kuitan, kiriage_mangan=kiriage,
+            renhou="yakuman" if renhou_yakuman else "mangan")  # fmt: skip
     resp = evaluate(
         closed=closed, closed_aka=closed_aka, melds=melds, win_type=win_type, win_red=win_red,
         is_tsumo=is_tsumo, seat_wind=seat_wind, round_wind=round_wind, dora_indicators=dora,
         ura_indicators=ura, rules=rules, honba=honba, sticks=sticks, riichi=riichi,
         double_riichi=double_riichi, ippatsu=ippatsu, rinshan=rinshan, chankan=chankan,
-        haitei=haitei, houtei=houtei, tenhou=tenhou, chiihou=chiihou,
+        haitei=haitei, houtei=houtei, tenhou=tenhou, chiihou=chiihou, renhou=renhou,
     )  # fmt: skip
     if resp.error:
         return None

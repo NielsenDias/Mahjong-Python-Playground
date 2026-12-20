@@ -72,6 +72,7 @@ def evaluate(
     houtei: bool = False,
     tenhou: bool = False,
     chiihou: bool = False,
+    renhou: bool = False,
 ):
     """Score a complete hand. ``closed`` = 34-counts of the closed part incl. the win tile.
 
@@ -126,6 +127,7 @@ def evaluate(
         is_houtei=houtei,
         is_tenhou=tenhou,
         is_chiihou=chiihou,
+        is_renhou=renhou,
         player_wind=EAST + seat_wind,
         round_wind=EAST + round_wind,
         tsumi_number=honba,
@@ -135,6 +137,7 @@ def evaluate(
             has_aka_dora=rules.aka,
             has_double_yakuman=False,  # Tenhou: 13-sided kokushi etc. are single yakuman
             kiriage=rules.kiriage_mangan,
+            renhou_as_yakuman=getattr(rules, "renhou", "off") == "yakuman",
         ),
     )
     return calc.estimate_hand_value(

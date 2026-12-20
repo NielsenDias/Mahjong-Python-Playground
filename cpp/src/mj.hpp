@@ -42,6 +42,8 @@ struct Rules {
   int multiple_ron = 0;  // 0 double, 1 all, 2 atamahane
   bool abortive_draws = true, nagashi_mangan = true, kiriage_mangan = false,
        agari_yame = true, kokushi_chankan_ankan = false, bust_ends_game = true;
+  bool pao = true;  // liability for feeding the last daisangen / daisuushii set
+  int renhou = 0;   // 0 off, 1 mangan (5 han), 2 yakuman
 };
 
 struct Meld {
@@ -62,6 +64,7 @@ struct ScoreInput {
   int honba, sticks;
   bool riichi, double_riichi, ippatsu, rinshan, chankan, haitei, houtei, tenhou, chiihou;
   bool aka_rule, kuitan, kiriage;
+  bool renhou = false, renhou_yakuman = false;
 };
 struct ScoreOutput {
   bool ok = false;  // false = no yaku / invalid
@@ -164,6 +167,7 @@ class GameState {
   bool any_call = false, after_call = false;
   uint64_t kuikae_forbid = 0;
   bool rinshan = false;
+  int pao[4] = {-1, -1, -1, -1};  // seat liable for this player's daisangen/daisuushii
   bool has_result = false;
   RoundResult result;
   std::vector<WinCacheEntry> wins;  // cleared after every step (capacity kept)
@@ -199,6 +203,7 @@ class GameState {
   Mask chi_mask(int q, int t) const;
   void resolve_window();
   void call(int q, int action, int p);
+  void check_pao(int q, int t, int p);
   void after_call_(int q, uint64_t forbid);
   void self_kan(int p, int t);
   void break_first_turn();
