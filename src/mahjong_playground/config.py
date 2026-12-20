@@ -17,7 +17,8 @@ class RuleConfig:
     abortive_draws: bool = True  # kyuushu, suufon renda, suucha riichi, suukaikan, sanchahou
     nagashi_mangan: bool = True
     kiriage_mangan: bool = False
-    agari_yame: bool = False
+    agari_yame: bool = True  # all-last dealer who leads with >= target may end (also tenpai-yame)
+    kokushi_chankan_ankan: bool = False  # Tenhou: kokushi may not rob a closed kan
     bust_ends_game: bool = True
 
     def __post_init__(self) -> None:

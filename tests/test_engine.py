@@ -4,8 +4,9 @@ import pytest
 
 from mahjong_playground import CALL, ROUND_END, SELF, GameState, RuleConfig, mask_to_list
 from mahjong_playground.actions import DISCARD_AKA, NUM_ACTIONS, PASS, RON, TSUMO
-from mahjong_playground.engine import F_RED, F_TSUMOGIRI
+from mahjong_playground.engine import F_CALLED, F_RED, F_TSUMOGIRI, W_CHANKAN
 from mahjong_playground.rng import SplitMix64
+from mahjong_playground.scoring import meld_types
 from mahjong_playground.testing import make_wall
 from mahjong_playground.tiles import parse_tiles
 
@@ -21,8 +22,24 @@ def type_totals(g: GameState) -> list[int]:
     for d in g.discards:
         for f in d:
             tot[f & 63] += 1
-    for tid in g.wall[g.live_pos :]:
+    for melds in g.melds:
+        for kind, t, _rel, _red in melds:
+            for u in meld_types(kind, t):
+                tot[u] += 1
+    # called tiles are counted in both the discard pond and the meld
+    for d in g.discards:
+        for f in d:
+            if f & F_CALLED:
+                tot[f & 63] -= 1
+    # undrawn live wall and unused rinshan tiles
+    for tid in g.wall[g.live_pos : g.live_end]:
         tot[tid >> 2] += 1
+    for tid in g.wall[122 + g.kans : 136]:
+        tot[tid >> 2] += 1
+    for tid in g.wall[g.live_end : 122]:  # live tiles moved to the dead wall by kans
+        tot[tid >> 2] += 1
+    if g.window == W_CHANKAN and g.phase != SELF:  # added-kan tile waiting to be robbed
+        tot[g.window_tile] += 1
     return tot
 
 
@@ -276,7 +293,7 @@ def test_ron():
     "mode,n,expected",
     [
         ("double", 2, ("ron", (1, 2))),
-        ("double", 3, ("ryuukyoku_sanchahou", ())),
+        ("double", 3, ("sanchahou", ())),
         ("all", 3, ("ron", (1, 2, 3))),
         ("atamahane", 3, ("ron", (1,))),
     ],
@@ -356,7 +373,9 @@ def test_random_play_fuzz(seed):
             p = g.to_act()[0]
             g.step(p, rng.choice(mask_to_list(g.legal_actions(p))))
             assert type_totals(g) == [4] * 34
-            assert sum(g.counts[g.turn]) == (14 if g.phase == SELF else 13)
+            for q in range(4 if g.phase != ROUND_END else 0):
+                size = sum(g.counts[q]) + 3 * len(g.melds[q])
+                assert size == (14 if g.phase == SELF and q == g.turn else 13)
 
 
 def test_engine_does_not_import_mahjong_lib():
