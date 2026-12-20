@@ -186,13 +186,12 @@ class GenbutsuPurist(_Personality):
         return super().act(obs, mask)
 
 
-@register("riichi-hater", 2, "Answers any riichi by pushing everything")
+@register("riichi-hater", 2, "Pushes through every riichi, but folds to open three-meld hands")
 class RiichiHater(_Personality):
-    def _defending(self, obs, threats, s_now):
-        return False
+    """Riichi is a bluff to it; big open hands are what it respects."""
 
-    def _pass_calls(self, obs, threats):
-        return False
+    def _threats(self, obs):
+        return [q for q in _others(obs) if not obs.riichi[q] and len(obs.melds[q]) >= 3]
 
 
 class _WaitPicker(_Personality):
