@@ -52,6 +52,7 @@ static nb::dict result_dict(const mj::RoundResult& r) {
     cost["additional"] = h.additional;
     cost["additional_bonus"] = h.additional_bonus;
     cost["kyoutaku_bonus"] = h.kyoutaku_bonus;
+    cost["total"] = h.total;
     cost["yaku_level"] = h.yaku_level;
     hd["cost"] = cost;
     hd["yaku_level"] = h.yaku_level;
@@ -69,6 +70,15 @@ static std::vector<uint8_t> to_wall(const std::vector<int>& w) {
     out[i] = (uint8_t)w[i];
   }
   return out;
+}
+
+static void load_counts(const std::vector<int>& c, uint8_t* cc, int* keys) {
+  if (c.size() != 34) throw std::invalid_argument("need 34 counts");
+  for (int t = 0; t < 34; t++) {
+    if (c[t] < 0 || c[t] > 4) throw std::invalid_argument("counts must be in 0..4");
+    cc[t] = (uint8_t)c[t];
+  }
+  mj::suit_keys(cc, keys);
 }
 
 static nb::list state_counts(const mj::GameState& s) {
@@ -137,7 +147,16 @@ NB_MODULE(mahjong_core, m) {
       .def_rw("bust_ends_game", &mj::Rules::bust_ends_game);
 
   m.def("set_scorer", [](nb::callable fn) {
-    mj::set_scorer([fn](const mj::ScoreInput& in, mj::ScoreOutput& out) {
+    // The callable is kept alive by a deliberately leaked reference: a std::function
+    // owning an nb::object would decref it during static destruction, after the
+    // interpreter has shut down. Replacing the scorer releases the previous one.
+    static PyObject* current = nullptr;
+    PyObject* raw = fn.ptr();
+    Py_INCREF(raw);
+    PyObject* old = current;
+    current = raw;
+    mj::set_scorer([raw](const mj::ScoreInput& in, mj::ScoreOutput& out) {
+      nb::handle fn(raw);
       nb::gil_scoped_acquire gil;
       nb::list closed;
       for (int t = 0; t < 34; t++) closed.append((int)in.closed[t]);
@@ -156,6 +175,7 @@ NB_MODULE(mahjong_core, m) {
         return;
       }
       nb::tuple t = nb::cast<nb::tuple>(res);
+      if (t.size() != 10) throw std::runtime_error("scorer must return None or a 10-tuple");
       out.ok = true;
       out.han = nb::cast<int>(t[0]);
       out.fu = nb::cast<int>(t[1]);
@@ -164,34 +184,34 @@ NB_MODULE(mahjong_core, m) {
       out.additional = nb::cast<int>(t[4]);
       out.additional_bonus = nb::cast<int>(t[5]);
       out.kyoutaku_bonus = nb::cast<int>(t[6]);
-      out.yaku_level = nb::cast<std::string>(t[7]);
-      out.yaku = nb::cast<std::vector<std::string>>(t[8]);
+      out.total = nb::cast<int>(t[7]);
+      out.yaku_level = nb::cast<std::string>(t[8]);
+      out.yaku = nb::cast<std::vector<std::string>>(t[9]);
     });
+    Py_XDECREF(old);
   });
 
   m.def("init_tables", &mj::init_tables);
   m.def("shanten", [](const std::vector<int>& c, int melds_needed) {
     mj::init_tables();
+    if (melds_needed < 0 || melds_needed > 4) throw std::invalid_argument("melds_needed: 0..4");
     uint8_t cc[34];
     int keys[4];
-    for (int t = 0; t < 34; t++) cc[t] = (uint8_t)c.at(t);
-    mj::suit_keys(cc, keys);
+    load_counts(c, cc, keys);
     return mj::shanten(cc, keys, melds_needed);
   });
   m.def("is_agari", [](const std::vector<int>& c, bool closed) {
     mj::init_tables();
     uint8_t cc[34];
     int keys[4];
-    for (int t = 0; t < 34; t++) cc[t] = (uint8_t)c.at(t);
-    mj::suit_keys(cc, keys);
+    load_counts(c, cc, keys);
     return mj::is_agari(cc, keys, closed);
   });
   m.def("waits", [](const std::vector<int>& c, bool closed) {
     mj::init_tables();
     uint8_t cc[34];
     int keys[4];
-    for (int t = 0; t < 34; t++) cc[t] = (uint8_t)c.at(t);
-    mj::suit_keys(cc, keys);
+    load_counts(c, cc, keys);
     uint64_t w = mj::waits(cc, keys, closed);
     nb::list l;
     for (int t = 0; t < 34; t++)
@@ -238,13 +258,13 @@ NB_MODULE(mahjong_core, m) {
       .def("clone", [](const mj::GameState& s) { return mj::GameState(s); })
       .def(
           "encode",
-          [](const mj::GameState& s, int p, nb::ndarray<float, nb::ndim<1>, nb::c_contig> out,
-             bool oracle) {
+          [](const mj::GameState& s, int p,
+             nb::ndarray<float, nb::ndim<1>, nb::c_contig, nb::device::cpu> out, bool oracle) {
             if ((int)out.shape(0) != mj::obs_size(oracle))
               throw std::invalid_argument("output buffer has the wrong size");
             mj::encode(s, p, oracle, out.data());
           },
-          "p"_a, "out"_a, "oracle"_a = false)
+          "p"_a, "out"_a.noconvert(), "oracle"_a = false)
       .def_prop_ro("phase", [](const mj::GameState& s) { return s.phase; })
       .def_prop_ro("turn", [](const mj::GameState& s) { return s.turn; })
       .def_prop_ro("dealer", [](const mj::GameState& s) { return s.dealer; })
@@ -305,6 +325,11 @@ NB_MODULE(mahjong_core, m) {
            [](mj::Game& g, int p) { return mask_to_int(g.over ? 0 : g.state.legal_actions(p)); })
       .def_prop_ro("state", [](mj::Game& g) -> mj::GameState& { return g.state; },
                    nb::rv_policy::reference_internal)
+      .def_prop_ro("last_result",
+                   [](const mj::Game& g) -> nb::object {
+                     if (g.history.empty()) return nb::none();
+                     return result_dict(g.history.back().result);
+                   })
       .def_prop_ro("over", [](const mj::Game& g) { return g.over; })
       .def_prop_ro("scores", [](const mj::Game& g) { return ints(g.scores, 4); })
       .def_prop_ro("round_wind", [](const mj::Game& g) { return g.round_wind; })
@@ -347,7 +372,8 @@ NB_MODULE(mahjong_core, m) {
           "round_delta"_a = 0.0, "final_points"_a = 0.0, "placement"_a = nb::none())
       .def("reset", &mj::VecEnv::reset)
       .def("step",
-           [](mj::VecEnv& v, nb::ndarray<int64_t, nb::ndim<1>, nb::c_contig> actions) {
+           [](mj::VecEnv& v,
+              nb::ndarray<const int64_t, nb::ndim<1>, nb::c_contig, nb::device::cpu> actions) {
              if ((int)actions.shape(0) != v.num_envs)
                throw std::invalid_argument("need one action per env");
              v.step(actions.data());
@@ -360,8 +386,8 @@ NB_MODULE(mahjong_core, m) {
                    nb::rv_policy::reference_internal)
       .def_prop_ro("mask",
                    [](mj::VecEnv& v) {
-                     return nb::ndarray<nb::numpy, bool, nb::ndim<2>>(
-                         (bool*)v.mask.data(), {(size_t)v.num_envs, (size_t)mj::NUM_ACTIONS},
+                     return nb::ndarray<nb::numpy, const bool, nb::ndim<2>>(
+                         (const bool*)v.mask.data(), {(size_t)v.num_envs, (size_t)mj::NUM_ACTIONS},
                          nb::handle());
                    },
                    nb::rv_policy::reference_internal)

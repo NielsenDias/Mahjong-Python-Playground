@@ -82,8 +82,7 @@ def same_result(r, d):
     assert d["winners"] == r.winners and d["loser"] == r.loser
     assert d["win_tile"] == r.win_tile and d["deltas"] == r.deltas
     assert d["tenpai"] == r.tenpai and d["renchan"] == r.renchan
-    for h, hd in zip(r.hands, d["hands"], strict=True):
-        assert (hd["han"], hd["fu"], hd["yaku"]) == (h["han"], h["fu"], h["yaku"])
+    assert d["hands"] == [dict(h) for h in r.hands]  # han, fu, yaku, full cost dict
 
 
 def run_parity(seed, rules, encode_every=0):
@@ -182,3 +181,75 @@ def test_round_end_phase_has_no_actions():
         cc.step(p, pick(rng, mask_to_list(cc.legal_actions(p))))
     assert cc.to_act() == [] and cc.legal_actions(0) == 0
     assert cc.state.phase == ROUND_END
+
+
+# --- review regressions: boundary safety ------------------------------------------------
+
+
+def test_boundary_validation():
+    with pytest.raises(ValueError):
+        core.shanten([5] + [0] * 33, 4)
+    with pytest.raises(ValueError):
+        core.shanten([0] * 34, 5)
+    with pytest.raises(ValueError):
+        core.waits([0] * 33, True)
+    g = native.NativeGame(RuleConfig(), 0)
+    with pytest.raises(ValueError):
+        g.legal_actions(4)
+    with pytest.raises(ValueError):
+        g.step(7, 0)
+    st = g.state
+    with pytest.raises(TypeError):
+        st.encode(0, np.zeros(Encoder().size, np.float64))  # no silent temporary copy
+    with pytest.raises(ValueError):
+        st.encode(9, np.zeros(Encoder().size, np.float32))
+    with pytest.raises(ValueError):
+        core.GameState(native.make_rules(), 0).new_round(None, 4)
+
+
+def test_vector_env_mask_is_read_only_and_actions_checked():
+    v = native.NativeVectorEnv(1, seed=0)
+    _o, mask, _s = v.reset()
+    with pytest.raises(ValueError):
+        mask[0, 0] = True
+    illegal = int(np.flatnonzero(~mask[0])[0])
+    with pytest.raises(ValueError):
+        v.step(np.array([illegal]))
+    with pytest.raises(ValueError):
+        v.step(np.array([2**32 + int(np.flatnonzero(mask[0])[0])]))
+
+
+def test_seed_normalization_matches_python():
+    for seed in (-1, 2**64 + 3):
+        assert native.NativeGame(RuleConfig(), seed).state.wall == Game(seed=seed).state.wall
+
+
+def test_scorer_failure_leaves_state_consistent():
+    """A raising scorer must not poison the win cache or strand a call window."""
+    from mahjong_playground.testing import make_wall
+
+    wall = make_wall(["123m456p789s1155z"], draws="5z", seed=1)  # dealer tsumo (haku)
+    calls = {"n": 0}
+
+    def boom(*args):
+        calls["n"] += 1
+        raise RuntimeError("scorer down")
+
+    try:
+        core.set_scorer(boom)
+        g = native.NativeGame(RuleConfig(), 0, wall)
+        with pytest.raises(RuntimeError):
+            g.legal_actions(0)
+    finally:
+        core.set_scorer(native._score)
+    assert calls["n"] > 0
+    py = Game(RuleConfig(), 0, first_wall=wall)
+    assert g.legal_actions(0) == py.legal_actions(0)  # cache not poisoned
+
+
+def test_interpreter_exit_with_scorer_is_clean():
+    import subprocess
+    import sys
+
+    code = "import mahjong_core as c; c.set_scorer(lambda *a: None); c.set_scorer(print)"
+    assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 0

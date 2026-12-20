@@ -67,6 +67,7 @@ struct ScoreOutput {
   bool ok = false;  // false = no yaku / invalid
   int han = 0, fu = 0;
   int main = 0, main_bonus = 0, additional = 0, additional_bonus = 0, kyoutaku_bonus = 0;
+  int total = 0;
   std::string yaku_level;
   std::vector<std::string> yaku;
 };
@@ -97,6 +98,7 @@ struct SplitMix64 {
 struct HandValue {
   int han = 0, fu = 0;
   int main = 0, main_bonus = 0, additional = 0, additional_bonus = 0, kyoutaku_bonus = 0;
+  int total = 0;
   std::string yaku_level;
   std::vector<std::string> yaku;
 };
@@ -220,12 +222,13 @@ class Game {
   double final_points[4] = {0, 0, 0, 0};
 
   Game(const Rules& r, uint64_t seed, const uint8_t* first_wall = nullptr);
+  void reset(uint64_t seed);  // new game, reusing storage
   // returns true when the action ended a round (result in history.back())
   bool step(int p, int action, bool validate = true);
 
  private:
   void start_round(const uint8_t* wall);
-  void finish_round(const RoundResult& r);
+  void finish_round(RoundResult&& r);
   void finish_game();
 };
 
@@ -252,6 +255,7 @@ class VecEnv {
   long episodes = 0;
   std::vector<Game> games;
   std::vector<int> current;
+  std::vector<Mask> legal;     // authoritative legal masks (the numpy mask is a copy)
   std::vector<bool> done_flag;
   std::vector<float> obs;      // (K, size)
   std::vector<uint8_t> mask;   // (K, 81) bool

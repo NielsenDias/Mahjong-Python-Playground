@@ -11,6 +11,8 @@ complete hands, so it stays off the per-step path.
 
 - :class:`NativeGame`: drop-in for :class:`~.game.Game` (``to_act`` / ``legal_actions`` /
   ``step``), returning round results as dicts.
+Objects are not thread-safe: use one game/env per thread (or a lock).
+
 - :class:`NativeVectorEnv`: drop-in for :class:`~.env.VectorEnv` (learner on every seat);
   stepping, encoding and masks run in C++ and write into numpy arrays without copies.
 """
@@ -27,6 +29,7 @@ try:
 except ImportError:  # pragma: no cover - depends on the optional build
     _core = None
 
+MASK64 = (1 << 64) - 1  # seeds are normalized like rng.SplitMix64
 _MULTIPLE_RON = {"double": 0, "all": 1, "atamahane": 2}
 
 
@@ -83,7 +86,7 @@ def _score(closed, closed_aka, melds, win_type, win_red, is_tsumo, seat_wind, ro
         return None
     c = resp.cost
     return (resp.han, resp.fu, c["main"], c["main_bonus"], c["additional"],
-            c["additional_bonus"], c["kyoutaku_bonus"], c.get("yaku_level", "") or "",
+            c["additional_bonus"], c["kyoutaku_bonus"], c["total"], c.get("yaku_level", "") or "",
             [str(y) for y in resp.yaku])  # fmt: skip
 
 
@@ -97,7 +100,7 @@ class NativeGame:
     def __init__(self, rules: RuleConfig = DEFAULT_RULES, seed: int = 0, first_wall=None):
         core = _require()
         self.rules = rules
-        self._g = core.Game(make_rules(rules), seed, first_wall)
+        self._g = core.Game(make_rules(rules), seed & MASK64, first_wall)
 
     def to_act(self) -> list[int]:
         return self._g.to_act()
@@ -107,7 +110,7 @@ class NativeGame:
 
     def step(self, p: int, action: int, validate: bool = True):
         if self._g.step(p, action, validate):
-            return self._g.history[-1][3]
+            return self._g.last_result
         return None
 
     def __getattr__(self, name):  # over, scores, ranking, final_points, history, state
@@ -132,7 +135,7 @@ class NativeVectorEnv:
         reward = reward or RewardConfig()
         self.num_envs = num_envs
         self._v = core.VecEnv(
-            num_envs, make_rules(rules), seed, oracle, episode == "round",
+            num_envs, make_rules(rules), seed & MASK64, oracle, episode == "round",
             reward.round_delta, reward.final_points,
             list(reward.placement) if reward.placement is not None else None,
         )  # fmt: skip

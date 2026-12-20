@@ -327,6 +327,8 @@ GameState::GameState(const Rules& r, uint64_t seed) : rules(r), rng(seed) {
 
 void GameState::new_round(const uint8_t* w, int dealer_, int round_wind_, const int* scores_,
                           int honba_, int sticks_) {
+  if (dealer_ < 0 || dealer_ > 3) throw std::invalid_argument("dealer out of range");
+  if (round_wind_ < 0 || round_wind_ > 3) throw std::invalid_argument("round_wind out of range");
   if (w) {
     uint64_t seen[3] = {0, 0, 0};
     for (int i = 0; i < 136; i++) {
@@ -448,6 +450,7 @@ int GameState::to_act(int* out) const {
 }
 
 Mask GameState::legal_actions(int p) {
+  if (p < 0 || p > 3) throw std::invalid_argument("player out of range");
   if (phase == SELF) return p == turn ? self_mask(p) : 0;
   if (phase == CALL) return ((pending >> p) & 1) ? call_masks[p] : 0;
   return 0;
@@ -534,11 +537,11 @@ bool GameState::win_value(int p, int t, bool red, bool tsumo, bool chankan) {
   int key = p | (t << 2) | (red << 8) | (tsumo << 9) | (chankan << 10);
   for (auto& e : wins)
     if (e.key == key) return e.ok;
-  wins.push_back(WinCacheEntry{key, false, {}});
-  WinCacheEntry& e = wins.back();
-  evaluate(p, t, red, tsumo, chankan, 0, 0, e.out);
-  e.ok = e.out.ok;
-  return e.ok;
+  ScoreOutput out;
+  evaluate(p, t, red, tsumo, chankan, 0, 0, out);  // may throw: publish only on success
+  bool ok = out.ok;
+  wins.push_back(WinCacheEntry{key, ok, std::move(out)});
+  return ok;
 }
 
 void GameState::evaluate(int p, int t, bool red, bool tsumo, bool chankan, int honba_,
@@ -585,6 +588,7 @@ void GameState::evaluate(int p, int t, bool red, bool tsumo, bool chankan, int h
 void GameState::step(int p, int action, bool validate) {
   if (action < 0 || action >= NUM_ACTIONS)
     throw std::invalid_argument("action out of range");
+  if (p < 0 || p > 3) throw std::invalid_argument("player out of range");
   if (validate && !((legal_actions(p) >> action) & 1))
     throw std::invalid_argument("illegal action " + std::to_string(action) + " for player " +
                                 std::to_string(p) + " in phase " + std::to_string(phase));
@@ -608,9 +612,23 @@ void GameState::step(int p, int action, bool validate) {
       throw std::invalid_argument("action not valid in SELF phase");
     }
   } else if (phase == CALL) {
+    if (!((pending >> p) & 1)) throw std::invalid_argument("player has no pending decision");
+    const int saved_choice = call_choices[p];
     call_choices[p] = action;
     pending &= ~(1 << p);
-    if (!pending) resolve_window();
+    if (!pending) {
+      try {
+        resolve_window();
+      } catch (...) {
+        // a scorer failure while settling a ron happens before any other mutation
+        // (win() evaluates every winner first): restore the pending decision
+        if (phase == CALL) {
+          pending |= 1 << p;
+          call_choices[p] = saved_choice;
+        }
+        throw;
+      }
+    }
   } else {
     throw std::invalid_argument("round is over");
   }
@@ -953,13 +971,20 @@ void GameState::finish_shouminkan(int p) {
 
 void GameState::win(const int* winners, int n, int loser, int t, bool red, bool tsumo,
                     bool chankan) {
+  // evaluate every winner before touching the state, so a scorer failure leaves the
+  // round untouched (see step())
+  ScoreOutput outs[3];
+  for (int i = 0; i < n; i++) {
+    bool first = i == 0;
+    evaluate(winners[i], t, red, tsumo, chankan, first ? honba : 0, first ? sticks : 0,
+             outs[i]);
+    if (!outs[i].ok) throw std::runtime_error("scorer rejected a hand it accepted before");
+  }
   RoundResult r;
   r.kind = tsumo ? R_TSUMO : R_RON;
-  ScoreOutput out;
   for (int i = 0; i < n; i++) {
     int w = winners[i];
-    bool first = i == 0;
-    evaluate(w, t, red, tsumo, chankan, first ? honba : 0, first ? sticks : 0, out);
+    ScoreOutput& out = outs[i];
     int gain = 0;
     if (tsumo) {
       for (int q = 0; q < 4; q++) {
@@ -982,8 +1007,9 @@ void GameState::win(const int* winners, int n, int loser, int t, bool red, bool 
     hv.additional = out.additional;
     hv.additional_bonus = out.additional_bonus;
     hv.kyoutaku_bonus = out.kyoutaku_bonus;
-    hv.yaku_level = out.yaku_level;
-    hv.yaku = out.yaku;
+    hv.total = out.total;
+    hv.yaku_level = std::move(out.yaku_level);
+    hv.yaku = std::move(out.yaku);
     r.hands.push_back(std::move(hv));
     r.winners[i] = w;
   }
@@ -1063,6 +1089,19 @@ Game::Game(const Rules& r, uint64_t seed, const uint8_t* first_wall)
   start_round(first_wall);
 }
 
+void Game::reset(uint64_t seed) {
+  state.rng = SplitMix64(seed);
+  for (int p = 0; p < 4; p++) {
+    scores[p] = rules.start_points;
+    ranking[p] = p;
+    final_points[p] = 0.0;
+  }
+  round_wind = kyoku = honba = sticks = 0;
+  history.clear();
+  over = false;
+  start_round(nullptr);
+}
+
 void Game::start_round(const uint8_t* wall) {
   state.new_round(wall, kyoku, round_wind, scores, honba, sticks);
 }
@@ -1071,13 +1110,13 @@ bool Game::step(int p, int action, bool validate) {
   if (over) throw std::invalid_argument("game is over");
   state.step(p, action, validate);
   if (state.phase != ROUND_END) return false;
-  RoundResult r = state.result;
-  finish_round(r);
+  finish_round(std::move(state.result));
   return true;
 }
 
-void Game::finish_round(const RoundResult& r) {
-  history.push_back(HistoryEntry{round_wind, kyoku, honba, r});
+void Game::finish_round(RoundResult&& res) {
+  history.push_back(HistoryEntry{round_wind, kyoku, honba, std::move(res)});
+  const RoundResult& r = history.back().result;
   for (int q = 0; q < 4; q++) scores[q] = state.scores[q];
   sticks = state.sticks;
   bool renchan = r.renchan;
@@ -1161,6 +1200,7 @@ static inline void meld_types(int kind, int t, int* out, int& n) {
 }
 
 void encode(const GameState& st, int p, bool oracle, float* out) {
+  if (p < 0 || p > 3) throw std::invalid_argument("player out of range");
   const int n_planes = NUM_PLANES + (oracle ? ORACLE_PLANES : 0);
   const int n = n_planes * 34;
   std::fill(out, out + n + NUM_SCALARS, 0.0f);
@@ -1254,6 +1294,7 @@ VecEnv::VecEnv(int k, const Rules& r, const RewardConfig& rw, uint64_t seed, boo
       reward(rw),
       next_seed(seed),
       current(k, -1),
+      legal(k, 0),
       done_flag(k, true),
       obs((size_t)k * obs_size(oracle_)),
       mask((size_t)k * NUM_ACTIONS),
@@ -1266,7 +1307,7 @@ VecEnv::VecEnv(int k, const Rules& r, const RewardConfig& rw, uint64_t seed, boo
 }
 
 void VecEnv::reset_env(int i) {
-  games[i] = Game(rules, next_seed++);
+  games[i].reset(next_seed++);
   done_flag[i] = false;
   int buf[4];
   games[i].state.to_act(buf);
@@ -1279,6 +1320,7 @@ void VecEnv::write(int i) {
   seat[i] = p;
   encode(st, p, oracle, &obs[(size_t)i * size]);
   Mask m = st.legal_actions(p);
+  legal[i] = m;
   uint8_t* row = &mask[(size_t)i * NUM_ACTIONS];
   for (int a = 0; a < NUM_ACTIONS; a++) row[a] = (uint8_t)((m >> a) & 1);
 }
@@ -1292,10 +1334,11 @@ void VecEnv::reset() {
 
 void VecEnv::step(const int64_t* actions) {
   for (int i = 0; i < num_envs; i++) {
-    int a = (int)actions[i];
-    if (a < 0 || a >= NUM_ACTIONS || !mask[(size_t)i * NUM_ACTIONS + a])
-      throw std::invalid_argument("illegal action " + std::to_string(a) + " in env " +
+    const int64_t a64 = actions[i];
+    if (a64 < 0 || a64 >= NUM_ACTIONS || !((legal[i] >> a64) & 1))
+      throw std::invalid_argument("illegal action " + std::to_string(a64) + " in env " +
                                   std::to_string(i));
+    const int a = (int)a64;
     Game& g = games[i];
     int p = current[i];
     bool ended = g.step(p, a, false);
