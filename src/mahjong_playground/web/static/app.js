@@ -399,16 +399,27 @@ function renderResult(v) {
   const titles = { tsumo: "Tsumo", ron: "Ron", ryuukyoku: "Exhaustive draw", nagashi_mangan: "Nagashi mangan",
     kyuushu: "Aborted: nine terminals", suufon_renda: "Aborted: four winds", suucha_riichi: "Aborted: four riichi",
     suukaikan: "Aborted: four kans", sanchahou: "Aborted: triple ron" };
+  const st = re.state;
+  const winners = r.winners || [];
+  const nameOf = (p) => seatName(v, p);
   const h2 = document.createElement("h2");
-  h2.textContent = titles[r.kind] || r.kind;
+  if ((r.kind === "ron" || r.kind === "tsumo") && winners.length) {
+    const who = winners.map(nameOf).join(" and ");
+    const verb = winners.length > 1 || who === "You" ? "win" : "wins";
+    h2.textContent = r.kind === "ron" ? `${who} ${verb} by ron from ${nameOf(r.loser)}` : `${who} ${verb} by tsumo`;
+  } else {
+    h2.textContent = titles[r.kind] || r.kind;
+  }
   card.appendChild(h2);
-  for (const h of r.hands || []) {
+  (r.hands || []).forEach((h, i) => {
     const p = document.createElement("p");
     p.className = "yaku";
-    p.textContent = `${h.han} han ${h.fu} fu${h.yaku_level ? " (" + h.yaku_level + ")" : ""}: ${h.yaku.join(", ")}`;
+    const c = h.cost || {};
+    const pts = c.total ? `, ${c.total.toLocaleString()} points${c.kyoutaku_bonus ? " with riichi sticks" : ""}` : "";
+    const lead = winners.length > 1 ? `${nameOf(winners[i])}: ` : "";
+    p.textContent = `${lead}${h.han} han ${h.fu} fu${h.yaku_level ? " (" + h.yaku_level + ")" : ""}${pts}: ${h.yaku.join(", ")}`;
     card.appendChild(p);
-  }
-  const st = re.state;
+  });
   const hands = document.createElement("div");
   hands.className = "hands";
   for (let p = 0; p < 4; p++) {
@@ -419,11 +430,13 @@ function renderResult(v) {
     if ((r.winners || []).includes(p)) tags.push("won");
     if (r.loser === p) tags.push("dealt in");
     if ((r.tenpai || []).includes(p)) tags.push("tenpai");
-    who.textContent = `Seat ${p} ${st.seats[p].wind}` + (tags.length ? ` (${tags.join(", ")})` : "");
+    who.textContent = `${KANJI[st.seats[p].wind]} ${nameOf(p)}` + (tags.length ? ` (${tags.join(", ")})` : "");
     const delta = document.createElement("span");
     const d = r.deltas[p];
     delta.className = "delta " + (d > 0 ? "plus" : d < 0 ? "minus" : "");
-    delta.textContent = d > 0 ? "+" + d : String(d);
+    const after = st.seats[p].score; // the round's state already includes the deltas
+    delta.innerHTML = `<span class="d">${d > 0 ? "+" : ""}${d.toLocaleString()}</span>` +
+      `<span class="hint">${(after - d).toLocaleString()} → ${after.toLocaleString()}</span>`;
     const tiles = document.createElement("span");
     tiles.style.display = "flex";
     (st.seats[p].hand || []).forEach((id) => tiles.appendChild(tileEl(id)));
@@ -445,11 +458,16 @@ function renderResult(v) {
     hands.appendChild(row);
   }
   card.appendChild(hands);
-  if (re.result && re.result.ura && re.result.ura.length && (r.hands || []).some((h) => h.yaku.some((y) => /Riichi/.test(y)))) {
-    const p = document.createElement("p");
-    p.className = "yaku";
-    p.textContent = "Ura dora indicators: " + re.result.ura.map(tileName).join(", ");
+  const indicators = (label, ids) => {
+    const p = document.createElement("div");
+    p.className = "indicators";
+    p.append(label);
+    ids.forEach((id) => p.appendChild(tileEl(id)));
     card.appendChild(p);
+  };
+  if (st.dora && st.dora.length) indicators("Dora indicators", st.dora);
+  if (re.result && re.result.ura && re.result.ura.length && (r.hands || []).some((h) => h.yaku.some((y) => /Riichi/.test(y)))) {
+    indicators("Ura dora indicators", re.result.ura);
   }
   if (v.mode !== "replay") {
     const btn = document.createElement("button");
