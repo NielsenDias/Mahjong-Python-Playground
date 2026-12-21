@@ -84,6 +84,26 @@ def make_agent(kind: str, seed: int) -> Agent:
         raise ValueError(f"{kind}: {e}") from None
 
 
+def normalise_info(info: dict | None) -> dict | None:
+    """A bot's ``last_info`` in one of the shapes the browser draws: the heuristic's
+    reasoning (``candidates``), a network's value + policy (``kind: policy``) or Mortal's
+    Q-values (``kind: q``, top 3)."""
+    if not info:
+        return None
+    if "policy" in info:
+        return {"kind": "policy", "value": info.get("value"),
+                "top": [{"action": int(a), "name": action_name(int(a)), "p": p}
+                        for a, p in info["policy"][:3]]}  # fmt: skip
+    if "q" in info:
+        top = sorted(info["q"], key=lambda aq: -aq[1])[:3]
+        return {"kind": "q",
+                "top": [{"action": a, "name": action_name(a), "q": q} for a, q in top]}  # fmt: skip
+    info = dict(info)
+    info["candidates"] = [dict(c, name=action_name(c["action"]))
+                          for c in info.get("candidates", [])]  # fmt: skip
+    return info
+
+
 # --- serialization of a state for the browser -------------------------------------------
 
 
@@ -271,13 +291,8 @@ class Session:
             agent = self.table.agents[p]
             if mask & (mask - 1):
                 a = agent.act(self.table.obs[p], mask)
-                if agent.last_info:
-                    info = dict(agent.last_info)
-                    for c in info.get("candidates", []):
-                        c["name"] = action_name(c["action"])
-                    agent.last_info = None
-                else:
-                    info = None
+                info = normalise_info(agent.last_info)
+                agent.last_info = None
             else:
                 a = mask.bit_length() - 1
                 info = None

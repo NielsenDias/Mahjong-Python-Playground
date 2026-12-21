@@ -101,3 +101,65 @@ def test_mortal_plays_a_game():
     bot = make(f"mortal:{MORTAL_W}")
     g, _ = play_game([bot] + [HeuristicAgent() for _ in range(3)], TONPUU, 5)
     assert g.over and bot.fallbacks == 0 and bot.decisions > 20
+
+
+# --- Mortal's Q-values as decision info (#83) ---------------------------------------------
+
+from mahjong_playground.actions import SELF_KAN  # noqa: E402
+from mahjong_playground.mjai import mortal_action  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "idx,mask,in_call,want",
+    [
+        (5, 0, False, 5),  # discard 6m
+        (34, 0, False, 34),  # red 5m
+        (37, 0, False, 37),  # riichi
+        (39, 0, True, 39),  # chi, called tile in the middle
+        (41, 0, True, 41),  # pon
+        (42, 0, True, 42),  # daiminkan
+        (42, 1 << (SELF_KAN + 9), False, SELF_KAN + 9),  # the one legal self-kan (1p)
+        (42, 1 << (SELF_KAN + 9) | 1 << (SELF_KAN + 10), False, None),  # ambiguous
+        (43, 0, True, 78),  # ron
+        (43, 0, False, 77),  # tsumo
+        (44, 0, False, 79),  # kyuushu
+        (45, 0, True, 80),  # pass
+        (46, 0, True, None),
+    ],
+)
+def test_mortal_action_mapping(idx, mask, in_call, want):
+    assert mortal_action(idx, mask, in_call) == want
+
+
+def test_mjai_agent_reports_q_values():
+    class MetaBackend(PeekBackend):
+        def react(self, event):
+            r = super().react(event)
+            if r is not None:
+                r = dict(r, meta={"q_values": [0.1, 0.9], "mask_bits": (1 << 3) | (1 << 7)})
+            return r
+
+    b = MetaBackend()
+    ag = MjaiAgent(b, "meta")
+    b.agent = ag
+    infos = []
+    orig = ag.act
+
+    def act(obs, mask):
+        a = orig(obs, mask)
+        infos.append(ag.last_info)
+        return a
+
+    ag.act = act
+    play_game([ag, HeuristicAgent(), HeuristicAgent(), HeuristicAgent()], TONPUU, 1)
+    got = [i for i in infos if i]
+    assert got and all(i == {"q": [(3, 0.1), (7, 0.9)]} for i in got)
+
+
+def test_mjai_agent_without_meta_has_no_info():
+    ag = _mjai_agent()
+    infos = []
+    orig = ag.act
+    ag.act = lambda obs, mask: (orig(obs, mask), infos.append(ag.last_info))[0]
+    play_game([ag, HeuristicAgent(), HeuristicAgent(), HeuristicAgent()], TONPUU, 2)
+    assert infos and all(i is None for i in infos)

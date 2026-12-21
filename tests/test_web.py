@@ -213,3 +213,43 @@ def test_http_bots_and_eloworld(tmp_path):
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+
+def test_step_bot_normalises_policy_and_q_info():
+    from mahjong_playground.actions import action_name
+    from mahjong_playground.web.server import normalise_info
+
+    pol = normalise_info({"value": 0.2, "policy": [[3, 0.5], [80, 0.3]]})
+    assert pol == {"kind": "policy", "value": 0.2,
+                   "top": [{"action": 3, "name": action_name(3), "p": 0.5},
+                           {"action": 80, "name": action_name(80), "p": 0.3}]}  # fmt: skip
+    q = normalise_info({"q": [(3, 0.1), (7, 0.9), (80, 0.5), (9, -1.0)]})
+    assert q["kind"] == "q" and [t["action"] for t in q["top"]] == [7, 80, 3]
+    assert q["top"][0] == {"action": 7, "name": action_name(7), "q": 0.9}
+    heur = {"shanten": 1, "defending": False, "candidates": [{"action": 4}]}
+    assert normalise_info(heur)["candidates"][0]["name"] == action_name(4)
+    assert normalise_info(None) is None
+
+
+def test_session_shows_policy_info_for_a_policy_seat(monkeypatch):
+    s = Session()
+    s.new({"seed": 6, "seats": ["random"] * 4})
+
+    class Stub(server.Agent):
+        name = "stub"
+
+        def act(self, obs, mask):
+            a = next(x for x in range(81) if mask >> x & 1)
+            self.last_info = {"value": 0.1, "policy": [[a, 0.9]]}
+            return a
+
+    for p in range(4):
+        stub = Stub()
+        stub.reset(p, s.game.rules)
+        s.table.agents[p] = stub
+    infos = []
+    for _ in range(200):
+        if not s.step_bot():
+            break
+        infos += [m["info"] for m in s.last if m and m.get("info")]
+    assert infos and all(i["kind"] == "policy" for i in infos)

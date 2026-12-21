@@ -264,6 +264,35 @@ def action_to_reaction(a: int, st: GameState, p: int) -> dict:
             "consumed": [type_name(t) for _ in range(3)]}  # fmt: skip
 
 
+def mortal_action(idx: int, mask: int, in_call: bool) -> int | None:
+    """Our action for Mortal's action index (its 46-action space, see libriichi
+    ``consts.rs``): 0-36 discards, 37 riichi, 38-40 chi, 41 pon, 42 kan, 43 agari,
+    44 ryukyoku, 45 pass. ``None`` if it has no single equivalent."""
+    if 0 <= idx <= 41:
+        return idx  # same numbering: tile types, red fives, riichi, chi low/mid/high, pon
+    if idx == 42:
+        if in_call:
+            return DAIMINKAN
+        kans = [a for a in range(SELF_KAN, SELF_KAN + 34) if mask >> a & 1]
+        return kans[0] if len(kans) == 1 else None
+    return {43: RON if in_call else TSUMO, 44: KYUUSHU, 45: PASS}.get(idx)
+
+
+def _q_info(meta, mask: int, in_call: bool) -> dict | None:
+    if not isinstance(meta, dict):
+        return None
+    qs, bits = meta.get("q_values"), meta.get("mask_bits")
+    if not isinstance(qs, list) or not isinstance(bits, int):
+        return None
+    idxs = [i for i in range(46) if bits >> i & 1]
+    out = []
+    for i, q in zip(idxs, qs, strict=False):
+        a = mortal_action(i, mask, in_call)
+        if a is not None:
+            out.append((a, round(float(q), 4)))
+    return {"q": out} if out else None
+
+
 class MjaiAgent(Agent):
     """Seat an mjai bot. ``backend``: object with ``start(seat)`` and ``react(event)``.
 
@@ -336,11 +365,13 @@ class MjaiAgent(Agent):
 
     def act(self, obs, mask: int) -> int:
         self.decisions += 1
+        self.last_info = None
         if obs.phase != CALL:
             self._close_window()  # everyone passed: the shadow draws for the next player
         r = self.reaction
         a = None
         if r is not None:
+            self.last_info = _q_info(r.get("meta"), mask, obs.phase == CALL)
             try:
                 a = reaction_to_action(r, self.writer.st, self.seat)
             except (ValueError, KeyError):
