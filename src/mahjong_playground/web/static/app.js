@@ -111,6 +111,7 @@ function render() {
   renderOdds();
   requestOdds();
   soundCues(prevView, v);
+  autoPass(v, legal, me);
   if (v.mode === "play" && v.over && prevView && !prevView.over) $("#new-game").open = true;
   prevView = v;
   schedule();
@@ -253,8 +254,9 @@ function renderActions(legal, seat, s) {
   bar.replaceChildren();
   const others = legal.filter((a) => a.kind !== "discard");
   if (!others.length) return;
-  for (const a of others) {
+  others.forEach((a, i) => {
     const b = document.createElement("button");
+    if (i < 9) b.insertAdjacentHTML("beforeend", `<span class="key" aria-hidden="true">${i + 1}</span>`);
     const label = { tsumo: "Tsumo", ron: "Ron", riichi: "Riichi", pon: "Pon", daiminkan: "Kan",
       kyuushu: "Abort (nine terminals)", pass: "Pass", chi: "Chi", kan: "Kan" }[a.kind] || a.name;
     b.append(label);
@@ -264,7 +266,7 @@ function renderActions(legal, seat, s) {
     if (["chi", "pon", "daiminkan", "ron"].includes(a.kind) && s.call_tile >= 0) b.appendChild(tileEl(s.call_tile));
     b.addEventListener("click", () => post("/api/act", { seat, action: a.action }));
     bar.appendChild(b);
-  }
+  });
 }
 
 function renderSide(v) {
@@ -290,6 +292,8 @@ function renderSide(v) {
   }
   const humans = replay ? [] : v.kinds.filter((k) => k === "human");
   $("#watch-controls").hidden = humans.length > 0;
+  $("#keys-hint").hidden = !humans.length;
+  $("#skip-calls").closest(".row").hidden = !humans.length;
   $("#auto").setAttribute("aria-pressed", String(autoplay));
   $("#reveal").checked = !!v.reveal;
   if (!replay && !formDirty) {
@@ -593,6 +597,41 @@ function soundCues(prev, v) {
   }
 }
 
+// --- skip calls and keyboard (#118) ------------------------------------------------
+
+let skipCalls = localStorage.getItem("mjp.skipCalls") === "1";
+const CALLS = new Set(["chi", "pon", "daiminkan"]);
+
+function autoPass(v, legal, seat) {
+  if (!skipCalls || v.mode !== "play" || v.round_end || !legal.length) return;
+  const pass = legal.find((a) => a.kind === "pass");
+  if (!pass || !legal.every((a) => a.kind === "pass" || CALLS.has(a.kind))) return;
+  setTimeout(() => { if (view === v) post("/api/act", { seat, action: pass.action }); }, 0);
+}
+
+function onKey(e) {
+  if (!view || view.mode !== "play" || $("#results-view") && !$("#results-view").hidden) return;
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tiles = [...document.querySelectorAll('.layer[data-pos="0"] button.tile.legal')];
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    if (!tiles.length) return;
+    e.preventDefault();
+    const i = tiles.indexOf(document.activeElement);
+    const step = e.key === "ArrowRight" ? 1 : -1;
+    const next = i < 0 ? (step > 0 ? 0 : tiles.length - 1) : (i + step + tiles.length) % tiles.length;
+    tiles[next].focus();
+    return;
+  }
+  const buttons = [...document.querySelectorAll("#actions button")];
+  if (/^[1-9]$/.test(e.key) && buttons[Number(e.key) - 1]) {
+    e.preventDefault();
+    buttons[Number(e.key) - 1].click();
+  } else if (e.key === "Escape") {
+    const pass = buttons.find((b) => b.classList.contains("pass"));
+    if (pass) { e.preventDefault(); pass.click(); }
+  }
+}
+
 // --- bot pacing --------------------------------------------------------------------
 
 function schedule() {
@@ -772,6 +811,13 @@ async function init() {
   $("#replay-prev").addEventListener("click", () => post("/api/replay/seek", { index: view.index - 1 }));
   $("#replay-next").addEventListener("click", () => post("/api/replay/seek", { index: view.index + 1 }));
   $("#replay-close").addEventListener("click", () => post("/api/replay/close"));
+  $("#skip-calls").checked = skipCalls;
+  $("#skip-calls").addEventListener("change", (e) => {
+    skipCalls = e.target.checked;
+    localStorage.setItem("mjp.skipCalls", skipCalls ? "1" : "0");
+    if (view) render();
+  });
+  document.addEventListener("keydown", onKey);
   document.addEventListener("keydown", (e) => {
     if (view && view.mode === "replay" && e.target.tagName !== "INPUT") {
       if (e.key === "ArrowRight") post("/api/replay/seek", { index: view.index + 1 });
