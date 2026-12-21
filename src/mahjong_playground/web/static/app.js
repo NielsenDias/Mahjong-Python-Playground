@@ -33,6 +33,7 @@ function tileEl(id, opts = {}) {
     return el;
   }
   const t = id >> 2;
+  el.dataset.t = String(t);
   const face = RED.has(id) ? FACES[t] + "-Dora" : FACES[t];
   const img = document.createElement("img");
   img.src = `/tiles/${face}.svg`;
@@ -112,6 +113,7 @@ function render() {
   requestOdds();
   soundCues(prevView, v);
   autoPass(v, legal, me);
+  renderHints(v, me);
   if (v.mode === "play" && v.over && prevView && !prevView.over) $("#new-game").open = true;
   prevView = v;
   schedule();
@@ -286,7 +288,7 @@ function renderSide(v) {
   } else if (v.round_end) {
     status.textContent = "Round over.";
   } else if (v.waiting.length) {
-    status.textContent = v.legal[String(v.waiting[0])].every((a) => a.kind === "discard") ? "Your turn: pick a tile to discard." : "Your call.";
+    status.textContent = v.legal[String(v.waiting[0])].some((a) => a.kind === "discard") ? "Your turn: pick a tile to discard." : "Your call: claim the tile or pass.";
   } else {
     status.textContent = `Seed ${v.seed}`;
   }
@@ -597,6 +599,45 @@ function soundCues(prev, v) {
   }
 }
 
+// --- discard hints (#119) ------------------------------------------------------------
+
+let showHints = localStorage.getItem("mjp.hints") === "1";
+const typeName = (t) => tileName(t * 4 + 1);
+
+function renderHints(v, me) {
+  const box = $("#hints");
+  const hints = showHints && v.mode === "play" && v.hints ? v.hints[String(me)] : null;
+  box.hidden = !hints;
+  box.replaceChildren();
+  if (!hints) return;
+  if (!hints.length) {
+    box.innerHTML = '<p class="hint">No discard makes you tenpai yet.</p>';
+    return;
+  }
+  const byType = new Map(hints.map((h) => [h.tile, h]));
+  for (const el of document.querySelectorAll('.layer[data-pos="0"] button.tile.legal')) {
+    const h = byType.get(Number(el.dataset.t));
+    if (!h) continue;
+    el.classList.add("tenpai-cut");
+    el.appendChild(Object.assign(document.createElement("span"), { className: "tenpai-badge" }));
+    el.title += ` — tenpai: waits on ${h.waits.map((w) => typeName(w.tile)).join(", ")}, ${h.left} left` + (h.furiten ? " (furiten)" : "");
+  }
+  const ul = document.createElement("ul");
+  for (const h of [...hints].sort((a, b) => b.left - a.left)) {
+    const li = document.createElement("li");
+    li.append("Cut ", tileEl(h.tile * 4 + 1), " → ");
+    for (const w of h.waits) {
+      const span = document.createElement("span");
+      span.className = "wait";
+      span.append(tileEl(w.tile * 4 + 1), `×${w.left}`);
+      li.append(span);
+    }
+    li.insertAdjacentHTML("beforeend", ` <b>${h.left} left</b>` + (h.furiten ? ' <span class="furiten">furiten</span>' : ""));
+    ul.appendChild(li);
+  }
+  box.append(Object.assign(document.createElement("p"), { className: "hint", textContent: "Tenpai discards (unseen tiles counted from your hand and the table):" }), ul);
+}
+
 // --- skip calls and keyboard (#118) ------------------------------------------------
 
 let skipCalls = localStorage.getItem("mjp.skipCalls") === "1";
@@ -811,6 +852,12 @@ async function init() {
   $("#replay-prev").addEventListener("click", () => post("/api/replay/seek", { index: view.index - 1 }));
   $("#replay-next").addEventListener("click", () => post("/api/replay/seek", { index: view.index + 1 }));
   $("#replay-close").addEventListener("click", () => post("/api/replay/close"));
+  $("#show-hints").checked = showHints;
+  $("#show-hints").addEventListener("change", (e) => {
+    showHints = e.target.checked;
+    localStorage.setItem("mjp.hints", showHints ? "1" : "0");
+    if (view) render();
+  });
   $("#skip-calls").checked = skipCalls;
   $("#skip-calls").addEventListener("change", (e) => {
     skipCalls = e.target.checked;

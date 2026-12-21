@@ -368,3 +368,15 @@ table.h2h th.col span { display: inline-block; writing-mode: vertical-rl; transf
   font: 600 10px var(--sans); opacity: .6; margin-right: 4px; padding: 0 3px;
   border: 1px solid currentColor; border-radius: 3px; vertical-align: 2px;
 }
+
+/* discard hints (#119) */
+#hints { margin-top: 6px; font-size: 13px; }
+#hints ul { list-style: none; margin: 4px 0 0; padding: 0; }
+#hints li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
+#hints .tile { --w: 18px; }
+#hints .wait { display: inline-flex; align-items: center; gap: 1px; margin-right: 4px; font-variant-numeric: tabular-nums; }
+#hints .furiten { color: var(--vermilion); font-weight: 600; }
+.tile .tenpai-badge {
+  content: ""; position: absolute; left: 50%; bottom: -9%; width: 22%; aspect-ratio: 1; border-radius: 50%;
+  transform: translateX(-50%); background: var(--brass); box-shadow: 0 0 0 2px rgba(0, 0, 0, .25); pointer-events: none;
+}

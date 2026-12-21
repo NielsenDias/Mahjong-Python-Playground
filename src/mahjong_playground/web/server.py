@@ -46,6 +46,7 @@ from ..log import WIND_NAMES, GameLog, rules_from_dict
 from ..runner import Table
 from ..scoring import meld_types
 from ..testing import make_wall
+from .hints import discard_hints
 from .results import MODES, ResultsStore
 from .seats import NETWORK_PREFIXES, network_status, seat_catalog
 
@@ -329,6 +330,12 @@ class Session:
             "state": state_view(st, self.viewer(), self.reveal),
             "round_end": self.round_end,
             "waiting": waiting,
+            # discard hints (#119): own hand + public tiles only, for humans about to discard
+            "hints": {
+                str(p): discard_hints(st, p)
+                for p in waiting
+                if st.phase != CALL and not self.round_end
+            },
             "legal": {
                 str(p): [_action_info(a, st) for a in mask_to_list(g.legal_actions(p))]
                 for p in waiting

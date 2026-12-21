@@ -73,6 +73,7 @@
     <header>
       <h1>Mahjong playground</h1>
       <p id="status" aria-live="polite"></p>
+      <div id="hints" hidden></div>
     </header>
 
     <section id="odds-panel" hidden aria-live="off">
@@ -94,6 +95,7 @@
       </div>
       <div class="row">
         <label class="check" title="Automatically pass on chi, pon and open kan offers. You are still asked about ron."><input type="checkbox" id="skip-calls"> Skip calls</label>
+        <label class="check" title="Show which discards keep you tenpai, what they wait on and how many of those tiles you haven't seen."><input type="checkbox" id="show-hints"> Discard hints</label>
       </div>
       <p class="hint" id="keys-hint">Keys: ←/→ pick a tile, Enter discards it, 1–9 press the action buttons, Esc passes.</p>
       <div class="row" id="sound-controls">
