@@ -154,6 +154,7 @@ def test_networks_deduplicated_and_described(tmp_path):
 
 
 def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
+    pytest.importorskip("torch")  # without torch the reason is "needs torch" instead
     w = tmp_path / "mortal3.pth"
     w.write_bytes(b"x")
     monkeypatch.delenv("MORTAL_DIR", raising=False)
