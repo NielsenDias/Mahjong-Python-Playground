@@ -418,3 +418,14 @@ table.az input { width: 9em; font: 13px var(--sans); }
 .az-help dd { margin: 2px 0 0 0; color: var(--ink); max-width: 80ch; }
 .az-ms { margin-top: 6px; font-size: 13px; }
 .az-ms ol { margin: 4px 0 0 18px; padding: 0; }
+
+/* website only (#129): site/web.js adds these */
+.web-banner { position: fixed; top: 0; left: 230px; height: 44px; display: flex; align-items: center; gap: 8px; color: #e9dcc0; font-size: 13px; z-index: 40; }
+.web-banner a { color: #f3c969; }
+.web-banner details { position: relative; }
+.web-banner summary { cursor: pointer; color: #e9dcc0; }
+.web-banner details p { position: absolute; left: 0; top: 26px; width: 340px; margin: 0; padding: 10px 12px; background: #fffaf0; color: #2a2118; border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); line-height: 1.4; }
+.web-loading { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgba(28, 20, 15, .94); color: #f5ecd8; text-align: center; }
+.web-loading h1 { font-weight: 500; margin: 0 0 8px; }
+.web-loading p { margin: 0; color: #d8c8a8; }
+.web-loading.failed p { max-width: 520px; line-height: 1.5; color: #ffd9c9; }
