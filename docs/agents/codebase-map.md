@@ -110,7 +110,8 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | File | Role |
 |---|---|
 | `web/server.py` | stdlib `http.server`; one `Session` with a lock; `make_agent(kind)` builds seats (any registry name, `mortal:`/`ckpt:` networks); `normalise_info` turns bot `last_info` into heuristic / policy / Q shapes; endpoints `GET /api/state`, `/api/odds`, `/api/log?format=playground\|tenhou6\|mjai`, `/api/bots`, `/api/eloworld?mode=global\|h2h&bots=`; `POST /api/new`, `/api/act`, `/api/step`, `/api/continue`, `/api/reveal`, `/api/replay/{load,seek,close}` (replay load accepts all three log formats); CLI `--eloworld DIR`, `--bot NAME` |
-| `web/seats.py` | seat catalog for the GUI: tiers + Networks group, friendly network labels, `network_status` (file / torch / `MORTAL_DIR` checks) |
+| `web/seats.py` | seat catalog for the GUI: sorted by Elo World rating with skill bands (`band`) for the seat menu, tiers + Networks (`group`) for the Results tab, friendly network labels, `network_status` (file / torch / `MORTAL_DIR` checks) |
+| `web/hints.py` | `discard_hints(state, seat)`: tenpai discards, waits, unseen counts, furiten — public info + own hand only (`tests/test_hints.py` scrambles other hands) |
 | `web/results.py` | `ResultsStore`: reads an Elo World `games.jsonl` (reloads when it changes, skips torn lines, current rules only); global and head-to-head views |
 | `web/static/` | `index.html`, `app.js` (play view), `results.js` (Results tab), `sound.js` (WebAudio effects), `scenario.js` (tile palette editor), `style.css`, `tiles/*.svg` (public-domain art); plain JS, no build step |
 | `scripts/gui.sh` | launcher: sets `MORTAL_DIR`, adds Mortal weights and `runs/*/best.pt` as `--bot` seats |
