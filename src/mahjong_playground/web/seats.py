@@ -71,15 +71,27 @@ def network_status(name: str) -> tuple[bool, str]:
     return True, ""
 
 
-def seat_catalog(extra: list[str], results_bots: list[str]) -> list[dict]:
-    """Every seatable bot: registry bots by tier, then networks (deduplicated)."""
+BANDS = ((1750, "Strongest (1750+)"), (1650, "Strong (1650–1749)"),
+         (1500, "Middling (1500–1649)"), (-10**9, "Weak (below 1500)"))  # fmt: skip
+
+
+def skill_band(elo: int | None) -> str:
+    if elo is None:
+        return "Unrated"
+    return next(label for floor, label in BANDS if elo >= floor)
+
+
+def seat_catalog(extra: list[str], ratings: dict[str, int]) -> list[dict]:
+    """Every seatable bot (registry + networks, deduplicated), strongest Elo World rating
+    first; unrated bots last by name. ``group`` keeps the tier for the Results tab,
+    ``band`` is the skill band the seat picker groups by."""
     out = []
-    for name, spec in sorted(BOTS.items(), key=lambda kv: (kv[1].tier, kv[0])):
+    for name, spec in BOTS.items():
         out.append({"name": name, "label": name, "tier": spec.tier,
                     "group": f"Tier {spec.tier}", "desc": spec.desc, "long": describe(name),
                     "available": True, "reason": ""})  # fmt: skip
     seen = set()
-    for name in [*extra, *results_bots]:
+    for name in [*extra, *ratings]:
         if not is_network(name) or name in seen:
             continue
         seen.add(name)
@@ -88,4 +100,8 @@ def seat_catalog(extra: list[str], results_bots: list[str]) -> list[dict]:
         out.append({"name": name, "label": network_label(name), "tier": None,
                     "group": "Networks", "desc": desc, "long": network_description(name),
                     "available": ok, "reason": why})  # fmt: skip
+    for e in out:
+        e["elo"] = ratings.get(e["name"])
+        e["band"] = skill_band(e["elo"])
+    out.sort(key=lambda e: (e["elo"] is None, -(e["elo"] or 0), e["name"]))
     return out

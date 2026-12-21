@@ -496,7 +496,7 @@ def export_log_as(log: GameLog, fmt: str):
 
 
 def bots_view() -> dict:
-    return {"bots": seat_catalog(EXTRA_BOTS, STORE.bots() if STORE else [])}
+    return {"bots": seat_catalog(EXTRA_BOTS, STORE.ratings() if STORE else {})}
 
 
 def eloworld_view(query: dict) -> dict:

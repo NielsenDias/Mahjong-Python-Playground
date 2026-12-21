@@ -542,14 +542,14 @@ function seatOptions(sel, current) {
   sel.replaceChildren(new Option("You", "human"));
   const groups = new Map();
   for (const b of BOTS) {
-    if (!groups.has(b.group)) groups.set(b.group, []);
-    groups.get(b.group).push(b);
+    if (!groups.has(b.band)) groups.set(b.band, []);  // skill bands, strongest first
+    groups.get(b.band).push(b);
   }
   for (const [g, list] of groups) {
     const og = document.createElement("optgroup");
     og.label = g;
     for (const b of list) {
-      const o = new Option(b.label, b.name);
+      const o = new Option(b.elo != null ? `${b.label} · ${b.elo}` : b.label, b.name);
       o.title = b.available ? b.desc : b.reason;
       o.disabled = !b.available;
       og.appendChild(o);

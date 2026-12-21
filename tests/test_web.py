@@ -126,13 +126,37 @@ from mahjong_playground.web import seats  # noqa: E402
 
 
 def test_catalog_has_every_registry_bot():
-    cat = seats.seat_catalog([], [])
+    cat = seats.seat_catalog([], {})
     names = {e["name"] for e in cat}
     assert set(BOTS) <= names
     for e in cat:
         assert e["label"] and e["group"] and e["desc"]
     groups = {e["group"] for e in cat}
     assert {"Tier 1", "Tier 2", "Tier 3", "Tier 4"} <= groups
+
+
+def test_catalog_ordered_by_skill_with_bands(tmp_path):
+    ck = tmp_path / "best.pt"
+    ck.write_bytes(b"x")
+    net = f"ckpt:{ck}"
+    ratings = {"heuristic": 1760, "random": 1150, net: 1800, "tanyao-only": 1600}
+    cat = seats.seat_catalog([], ratings)
+    names = [e["name"] for e in cat]
+    assert names[:4] == [net, "heuristic", "tanyao-only", "random"]
+    by = {e["name"]: e for e in cat}
+    assert by[net]["elo"] == 1800 and by[net]["band"] == "Strongest (1750+)"
+    assert by["tanyao-only"]["band"] == "Middling (1500–1649)"
+    assert by["random"]["band"] == "Weak (below 1500)"
+    assert by["coward"]["elo"] is None and by["coward"]["band"] == "Unrated"
+    unrated = [e["name"] for e in cat if e["elo"] is None]
+    assert unrated == sorted(unrated) and names[-len(unrated) :] == unrated
+    assert by["heuristic"]["group"] == "Tier 2"  # Results tab still groups by tier
+
+
+def test_results_store_ratings(tmp_path):
+    from mahjong_playground.web.results import ResultsStore
+
+    assert ResultsStore(str(tmp_path / "missing")).ratings() == {}
 
 
 def test_network_labels():
@@ -147,7 +171,7 @@ def test_networks_deduplicated_and_described(tmp_path):
     ck.parent.mkdir()
     ck.write_bytes(b"x")
     name = f"ckpt:{ck}"
-    cat = seats.seat_catalog([name], [name, "random"])
+    cat = seats.seat_catalog([name], {name: 1700, "random": 1100})
     nets = [e for e in cat if e["group"] == "Networks"]
     assert [e["name"] for e in nets] == [name]
     assert str(ck) in nets[0]["long"]
@@ -158,12 +182,12 @@ def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
     w = tmp_path / "mortal3.pth"
     w.write_bytes(b"x")
     monkeypatch.delenv("MORTAL_DIR", raising=False)
-    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], []) if e["group"] == "Networks"]
+    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], {}) if e["group"] == "Networks"]
     assert e["available"] is False and "MORTAL_DIR" in e["reason"]
 
 
 def test_missing_network_file_unavailable():
-    (e,) = [e for e in seats.seat_catalog(["ckpt:/nope/best.pt"], []) if e["group"] == "Networks"]
+    (e,) = [e for e in seats.seat_catalog(["ckpt:/nope/best.pt"], {}) if e["group"] == "Networks"]
     assert e["available"] is False and "not found" in e["reason"]
 
 
