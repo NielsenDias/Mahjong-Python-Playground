@@ -94,9 +94,12 @@ a custom first hand, and download or replay game logs.
   to act; the newest discard is outlined. The round-end panel names the winner and shows
   each score before → after, with dora and ura dora indicators.
 - **Keyboard and helpers.** ←/→ pick a tile, Enter discards, 1–9 press the action buttons,
-  Esc passes. **Skip calls** auto-passes chi/pon/kan offers (never ron). **Discard hints**
-  (off by default) mark the discards that keep you tenpai, with their waits, how many of
-  each you haven't seen (your hand, melds, ponds, dora indicators only) and furiten.
+  Esc passes (the arrows work even after you click a checkbox or the speed slider).
+  **Skip calls** auto-passes chi/pon/kan offers (never ron). **Discard hints** (off by
+  default) put a number on each tile whose cut keeps you closest to tenpai: how many unseen
+  tiles would improve the hand (gold = most). Once tenpai they count the waits, and the side
+  panel lists the waits and furiten. "Unseen" uses only your hand, melds, ponds and dora
+  indicators.
 
 With the C++ core installed, a **win odds** panel works like
 a chess engine's evaluation bar. From the current position, bots play the rest of the game a
