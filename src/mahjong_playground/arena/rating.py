@@ -9,48 +9,43 @@ higher. Confidence intervals come from bootstrapping over games.
 
 import numpy as np
 
+from .games import Games, as_games
+
 ELO_MEAN = 1500.0
 
 
-def pairwise(records: list[dict], bots: list[str]) -> tuple[np.ndarray, np.ndarray]:
-    """``W[i, j]`` = times bot i placed above bot j; also the per-pair point sums
-    ``P[i, j]`` = sum of (i's final points - j's final points) over those comparisons."""
-    idx = {b: i for i, b in enumerate(bots)}
-    n = len(bots)
-    W = np.zeros((n, n))
-    P = np.zeros((n, n))
-    for rec in records:
-        seats, ranking, pts = rec["seats"], rec["ranking"], rec["points"]
-        place = [0] * 4
-        for r, p in enumerate(ranking):
-            place[p] = r
-        for p in range(4):
-            i = idx.get(seats[p])
-            if i is None:
+def _pairs(games: Games, bots: list[str]):
+    """Every (game, winner, loser, winner points - loser points) between two different
+    listed bots at one table, as arrays."""
+    idx = games.index(bots)
+    g, wi, li, d = [], [], [], []
+    rows = np.arange(len(games))
+    for p in range(4):
+        for q in range(4):
+            if p == q:
                 continue
-            for q in range(4):
-                j = idx.get(seats[q])
-                if j is None or j == i or place[p] >= place[q]:
-                    continue
-                W[i, j] += 1
-                P[i, j] += pts[p] - pts[q]
-                P[j, i] += pts[q] - pts[p]
+            i, j = idx[:, p], idx[:, q]
+            ok = (i >= 0) & (j >= 0) & (i != j) & (games.place[:, p] < games.place[:, q])
+            g.append(rows[ok])
+            wi.append(i[ok])
+            li.append(j[ok])
+            d.append(games.points[ok, p] - games.points[ok, q])
+    if not g:
+        e = np.zeros(0, np.int64)
+        return e, e, e, np.zeros(0)
+    return np.concatenate(g), np.concatenate(wi), np.concatenate(li), np.concatenate(d)
+
+
+def pairwise(records, bots: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """``W[i, j]`` = times bot i placed above bot j; also the per-pair point sums
+    ``P[i, j]`` = sum of (i's final points - j's final points) over those comparisons.
+    ``records``: a list of game records or a :class:`~.games.Games` table."""
+    n = len(bots)
+    _g, wi, li, d = _pairs(as_games(records), bots)
+    W = np.bincount(wi * n + li, minlength=n * n).reshape(n, n).astype(float)
+    P = np.bincount(wi * n + li, weights=d, minlength=n * n).reshape(n, n)
+    P -= P.T.copy()  # the loser's margin is the winner's, negated
     return W, P
-
-
-def _events(records: list[dict], bots: list[str]):
-    idx = {b: i for i, b in enumerate(bots)}
-    g, wi, li = [], [], []
-    for k, rec in enumerate(records):
-        seats, ranking = rec["seats"], rec["ranking"]
-        ids = [idx.get(seats[p]) for p in ranking]  # first place first
-        for a in range(4):
-            for b in range(a + 1, 4):
-                if ids[a] is not None and ids[b] is not None and ids[a] != ids[b]:
-                    g.append(k)
-                    wi.append(ids[a])
-                    li.append(ids[b])
-    return np.array(g, dtype=np.int64), np.array(wi, dtype=np.int64), np.array(li, dtype=np.int64)
 
 
 def bradley_terry(W: np.ndarray, prior: float = 0.5, iters: int = 2000, tol: float = 1e-9):
@@ -80,23 +75,22 @@ def bradley_terry(W: np.ndarray, prior: float = 0.5, iters: int = 2000, tol: flo
     return elo - elo.mean() + ELO_MEAN
 
 
-def ratings(
-    records: list[dict], bots: list[str], bootstrap: int = 100, seed: int = 0
-) -> dict[str, dict]:
+def ratings(records, bots: list[str], bootstrap: int = 100, seed: int = 0) -> dict[str, dict]:
     """``{bot: {"elo", "lo", "hi"}}`` with a 95% bootstrap interval."""
+    records = as_games(records)
     W, _ = pairwise(records, bots)
     elo = bradley_terry(W)
     out = {b: {"elo": float(elo[i]), "lo": float(elo[i]), "hi": float(elo[i])}
            for i, b in enumerate(bots)}  # fmt: skip
     if bootstrap and records:
         rng = np.random.default_rng(seed)
-        g, wi, li = _events(records, bots)  # sparse: one row per (game, winner, loser)
+        g, wi, li, _d = _pairs(records, bots)  # sparse: one row per (game, winner, loser)
         n, m = len(bots), len(records)
+        cell = wi * n + li
         samples = []
         for _ in range(bootstrap):
             weight = np.bincount(rng.integers(0, m, m), minlength=m)[g]
-            Wb = np.zeros((n, n))
-            np.add.at(Wb, (wi, li), weight)
+            Wb = np.bincount(cell, weights=weight, minlength=n * n).reshape(n, n)
             samples.append(bradley_terry(Wb, iters=500))
         lo, hi = np.percentile(np.stack(samples), [2.5, 97.5], axis=0)
         for i, b in enumerate(bots):
@@ -104,7 +98,7 @@ def ratings(
     return out
 
 
-def matrix(records: list[dict], bots: list[str]) -> dict:
+def matrix(records, bots: list[str]) -> dict:
     """Head-to-head: ``share[i][j]`` = fraction of i-vs-j comparisons won by i (None if
     they never met); ``games[i][j]`` = comparisons; ``points[i][j]`` = i's mean point
     margin over j."""

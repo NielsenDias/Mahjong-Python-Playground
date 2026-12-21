@@ -16,7 +16,8 @@ import sys
 import time
 
 from ..config import RuleConfig
-from .match import pair_jobs, run, table_jobs
+from .games import Games
+from .match import job_key, pair_jobs, rules_key, run, table_jobs
 from .registry import BOTS, resolve
 from .report import html_report, summarize, text_table
 
@@ -56,9 +57,12 @@ def main(argv=None) -> int:
             print(f"\r{done}/{total} games  {el:.0f}s  eta {eta:.0f}s ", end="",
                   file=sys.stderr, flush=True)  # fmt: skip
 
-    records = run(jobs, rules, args.workers, os.path.join(args.out, "games.jsonl"), progress)
+    cache = os.path.join(args.out, "games.jsonl")
+    run(jobs, rules, args.workers, cache, progress, keep=False)  # streams to the cache
     print(file=sys.stderr)
-    summary = summarize(records, bots, bootstrap=args.bootstrap)
+    rk = rules_key(rules)
+    games = Games.from_jsonl(cache, keys={job_key(j, rk) for j in jobs})  # compact (#126)
+    summary = summarize(games, bots, bootstrap=args.bootstrap)
     with open(os.path.join(args.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
     with open(os.path.join(args.out, "report.html"), "w") as f:
