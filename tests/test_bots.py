@@ -2,6 +2,7 @@
 
 import pytest
 
+from mahjong_playground import native
 from mahjong_playground.arena import BOTS, pair_jobs, play_job
 from mahjong_playground.arena.bots.tier1 import ALPHABETICAL, TILE_NAMES
 from mahjong_playground.config import RuleConfig
@@ -11,6 +12,8 @@ FAST = RuleConfig(game_length="tonpuusen")
 
 @pytest.mark.parametrize("name", sorted(BOTS))
 def test_bot_plays_legal_games(name):
+    if getattr(BOTS[name].factory, "needs_core", False) and not native.available():
+        pytest.skip("needs the C++ core")
     # Table raises on an illegal action; vs heuristic and vs itself
     for seats in ((name, "heuristic", name, "heuristic"), (name,) * 4):
         a = play_job((seats, 1), FAST)
@@ -57,3 +60,16 @@ def test_skips_victim_turn():
     assert _skips(o, 0) and _skips(o, 1) and not _skips(o, 3)
     o = SimpleNamespace(last_discarder=1, player=2)  # the next player calls: nobody skipped
     assert not any(_skips(o, v) for v in range(4))
+
+
+def test_fold_thresholds_match_the_names():
+    # s_now is the shanten of the 14-tile hand: 0 = one discard from tenpai
+    from types import SimpleNamespace
+
+    from mahjong_playground.arena import make
+
+    obs = SimpleNamespace(riichi=[False] * 4, player=0)
+    folds = {n: [s for s in range(4) if make(n)._defending(obs, [1], s)]
+             for n in ("tenpai-folder", "heuristic", "two-shanten-pusher")}  # fmt: skip
+    assert folds == {"tenpai-folder": [0, 1, 2, 3], "heuristic": [2, 3],
+                     "two-shanten-pusher": [3]}  # fmt: skip

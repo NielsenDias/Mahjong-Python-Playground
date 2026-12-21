@@ -4,8 +4,10 @@ Mortal (https://github.com/Equim-chan/Mortal, AGPL) is not bundled. To play it:
 
 1. build ``libriichi`` (``cargo build -p libriichi --lib --release``) and copy
    ``target/release/libriichi.so`` to ``Mortal/mortal/libriichi.so``;
-2. point ``MORTAL_DIR`` at ``Mortal/mortal`` and pass a checkpoint as
-   ``mortal:/path/to/mortal.pth`` wherever a bot name is accepted.
+2. point ``MORTAL_DIR`` at ``Mortal/mortal`` (or keep the weights in a folder next to the
+   ``Mortal`` checkout, e.g. ``ext/weights`` + ``ext/Mortal``, and it is found without
+   the variable) and pass a checkpoint as ``mortal:/path/to/mortal.pth`` wherever a bot
+   name is accepted.
 
 The bot runs in-process: libriichi's ``Bot.react`` takes one mjai event and returns
 the reaction when that seat has a decision. Networks are loaded once per process.
@@ -22,9 +24,23 @@ from .mjai import MjaiAgent
 _ENGINES: dict[str, object] = {}
 
 
-def _mortal_path() -> str:
+def find_mortal_dir(weights: str | None = None) -> str | None:
+    """``MORTAL_DIR`` if set, else ``Mortal/mortal`` (with libriichi) beside the folder
+    holding ``weights`` (#123); None when neither exists."""
     d = os.environ.get("MORTAL_DIR")
-    if not d or not os.path.isdir(d):
+    if d:
+        return d if os.path.isdir(d) else None
+    if weights:
+        cand = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(weights))),
+                            "Mortal", "mortal")  # fmt: skip
+        if os.path.isdir(cand) and any(f.startswith("libriichi") for f in os.listdir(cand)):
+            return cand
+    return None
+
+
+def _mortal_path(weights: str | None = None) -> str:
+    d = find_mortal_dir(weights)
+    if not d:
         raise RuntimeError("set MORTAL_DIR to Mortal's mortal/ directory (with libriichi.so)")
     if d not in sys.path:
         sys.path.insert(0, d)
@@ -35,7 +51,7 @@ def mortal_engine(weights: str):
     """A Mortal engine for ``weights`` (cached per process)."""
     if weights in _ENGINES:
         return _ENGINES[weights]
-    _mortal_path()
+    _mortal_path(weights)
     import torch
     from engine import MortalEngine  # Mortal's own modules
     from model import DQN, Brain

@@ -3,27 +3,30 @@
 import html
 import json
 
+import numpy as np
+
+from .games import STAT_KEYS, as_games
 from .rating import matrix, ratings
 from .registry import BOTS
 
 
-def summarize(records: list[dict], bots: list[str], bootstrap: int = 100) -> dict:
-    """Everything a report needs, JSON-friendly. Bots are sorted by rating."""
-    rt = ratings(records, bots, bootstrap=bootstrap)
-    agg = {b: {"games": 0, "ranks": [0, 0, 0, 0], "points": 0.0, "rounds": 0, "wins": 0,
-               "tsumo": 0, "deal_ins": 0, "riichi": 0, "called_rounds": 0, "win_points": 0}
-           for b in bots}  # fmt: skip
-    for rec in records:
-        for rank, p in enumerate(rec["ranking"]):
-            a = agg.get(rec["seats"][p])
-            if a is None:
-                continue
-            a["games"] += 1
-            a["ranks"][rank] += 1
-            a["points"] += rec["points"][p]
-            for k, v in rec["stats"][p].items():
-                if k in a:
-                    a[k] += v
+def summarize(records, bots: list[str], bootstrap: int = 100) -> dict:
+    """Everything a report needs, JSON-friendly. Bots are sorted by rating.
+    ``records``: a list of game records or a :class:`~.games.Games` table."""
+    games = as_games(records)
+    rt = ratings(games, bots, bootstrap=bootstrap)
+    n = len(bots)
+    idx = games.index(bots)
+    seen = idx >= 0
+    who = idx[seen]
+    count = np.bincount(who, minlength=n)
+    ranks = np.bincount(who * 4 + games.place[seen], minlength=4 * n).reshape(n, 4)
+    points = np.bincount(who, weights=games.points[seen], minlength=n)
+    st = games.stats[seen].astype(np.int64)
+    sums = {k: np.bincount(who, weights=st[:, i], minlength=n) for i, k in enumerate(STAT_KEYS)}
+    agg = {b: {"games": int(count[i]), "ranks": [int(x) for x in ranks[i]],
+               "points": float(points[i]), **{k: int(v[i]) for k, v in sums.items()}}
+           for i, b in enumerate(bots)}  # fmt: skip
     order = sorted(bots, key=lambda b: -rt[b]["elo"])
     rows = []
     for b in order:
@@ -46,7 +49,7 @@ def summarize(records: list[dict], bots: list[str], bootstrap: int = 100) -> dic
             "call_rate": round(a["called_rounds"] / rounds, 4),
             "avg_win": round(a["win_points"] / a["wins"]) if a["wins"] else 0,
         })  # fmt: skip
-    return {"leaderboard": rows, "matrix": matrix(records, order), "games": len(records)}
+    return {"leaderboard": rows, "matrix": matrix(games, order), "games": len(games)}
 
 
 def text_table(summary: dict) -> str:

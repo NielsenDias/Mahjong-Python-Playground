@@ -22,7 +22,7 @@ Main pieces:
 | Agents & logs | `agents.py`, `observation.py`, `runner.py`, `log.py` | `Agent.act(obs, mask)`, deterministic replays from seed + actions |
 | RL interface | `encode.py`, `env.py`, `pz.py`, `rewards.py`, `evaluate.py` | 1697-float observations, vector envs, PettingZoo |
 | Training | `train/` | policy net, PPO (`mahjong-train`), behaviour cloning (`mahjong-bc`) |
-| Elo World | `arena/` | ~60 personality bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
+| Elo World | `arena/` | ~100 personality and plus bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
 | Interop | `importers/`, `exporters/`, `mjai.py`, `mjai_bots.py` | tenhou.net/6 + mjai import and export, Mortal as a bot |
 | Front ends | `web/` (GUI), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab |
 | Analytics | `stats.py`, `wall_analysis.py` | rates per agent, wall fairness |

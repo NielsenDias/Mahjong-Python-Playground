@@ -32,7 +32,8 @@ Branch from `main`, open the PR against `main`, put measured numbers in the body
 
 ## Add an Elo World bot
 
-1. Pick the tier file in `arena/bots/` (or `book.py` for textbook players). Subclass
+1. Pick the tier file in `arena/bots/` (`extra.py` holds newer personalities of any tier,
+   `book.py` textbook players, `plus.py` rule mixins and their variants). Subclass
    `SimpleBot` / `Agent` and decorate the factory:
    ```python
    @register("my-bot", 2, "One-line description")

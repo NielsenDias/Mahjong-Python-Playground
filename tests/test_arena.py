@@ -160,3 +160,64 @@ def test_cache_survives_torn_line(tmp_path):
     run(jobs, workers=1, cache=cache, keep=False)
     assert len(list(iter_records(cache))) == 3
     assert len(run(jobs, workers=1, cache=cache)) == 3
+
+
+@pytest.mark.parametrize("cut", ['"key": "rand', '"key": "random|x#1#ab"'])
+def test_cached_keys_skip_lines_torn_inside_or_after_the_key(tmp_path, cut):
+    from mahjong_playground.arena.match import cached_keys
+
+    cache = tmp_path / "g.jsonl"
+    cache.write_text('{"a": 1, "key": "k1"}\n{"seats": [], ' + cut)
+    assert cached_keys(str(cache)) == {"k1"}  # the torn game is not done: it gets replayed
+
+
+# --- compact game tables (#126) -------------------------------------------------------
+
+
+def _mixed_cache(tmp_path):
+    cache = str(tmp_path / "g.jsonl")
+    bots = ["random", "heuristic", "tsumogiri", "honor-dumper"]
+    recs = run(pair_jobs(bots, range(2)) + table_jobs(bots, 2), FAST, workers=1, cache=cache)
+    return cache, bots, recs
+
+
+def test_games_table_summarizes_like_records(tmp_path):
+    from mahjong_playground.arena.games import Games
+
+    cache, bots, recs = _mixed_cache(tmp_path)
+    g = Games.from_jsonl(cache)
+    assert len(g) == len(recs)
+    sub = bots[:3]  # a bot outside the list must be ignored the same way
+    assert summarize(g, sub, bootstrap=7) == summarize(recs, sub, bootstrap=7)
+    assert summarize(Games.from_records(recs), bots, bootstrap=0) == summarize(recs, bots, 0)
+
+
+def test_games_table_is_compact_and_filters(tmp_path):
+    from mahjong_playground.arena.games import Games
+
+    cache, bots, recs = _mixed_cache(tmp_path)
+    with open(cache, "a") as f:  # a duplicate and a game under other rules
+        f.write(json.dumps(recs[0]) + "\n")
+        f.write(json.dumps({**recs[1], "key": recs[1]["key"][:-10] + "0123456789"}) + "\n")
+    rk = recs[0]["key"].rsplit("#", 1)[1]
+    g = Games.from_jsonl(cache, suffix="#" + rk)
+    assert len(g) == len(recs)
+    assert g.nbytes / len(g) < 200
+    two = g.only({"random", "heuristic"})
+    assert len(two) == sum(set(r["seats"]) <= {"random", "heuristic"} for r in recs)
+    keys = {recs[0]["key"], recs[2]["key"]}
+    assert len(Games.from_jsonl(cache, keys=keys)) == 2
+
+
+def test_cli_reports_every_cached_game_among_the_bots(tmp_path):
+    """A later run with fewer seeds (or an extra bot) still rates on all cached games."""
+    out = str(tmp_path / "ew")
+    common = ["--tonpuusen", "--bootstrap", "0", "--workers", "1", "-o", out]
+    assert main(["--bots", "random,tsumogiri", "--seeds", "2", *common]) == 0
+    assert main(["--bots", "random,tsumogiri,honor-dumper", "--seeds", "1", *common]) == 0
+    s = json.loads((tmp_path / "ew" / "summary.json").read_text())
+    games = {r["bot"]: r["games"] for r in s["leaderboard"]}
+    assert s["games"] == 4 + 2 + 2 and games["random"] == 6 * 2
+    assert main(["--bots", "random,honor-dumper", "--seeds", "1", *common]) == 0
+    s = json.loads((tmp_path / "ew" / "summary.json").read_text())
+    assert s["games"] == 2  # only games among those two

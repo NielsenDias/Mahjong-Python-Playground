@@ -89,9 +89,9 @@ BLURBS: dict[str, tuple[str, str, str]] = {
         "Two-sided waits win roughly twice as often; this throws that away.",
     ),
     "baseline": (
-        "The reference: fast for six turns, careful after nine, folds without tenpai.",
+        "The reference: fast for six turns, careful after nine, folds from two away.",
         "Pushes when the risk is low and gets out of the way when hands are ready.",
-        "Folding every non-tenpai hand late gives up some winnable ones.",
+        "Folding every two-away hand late gives up some winnable ones.",
     ),
     "riichi-book-one": (
         "Plays by Riichi Book 1: efficient discards, riichi by default, push/fold by wait "
@@ -314,3 +314,195 @@ BLURBS: dict[str, tuple[str, str, str]] = {
         "Each deal-in triggers more random play, which leads to more deal-ins.",
     ),
 }
+
+BLURBS.update(
+    {
+        # more personalities (#124)
+        "pair-breaker": (
+            "Splits its pairs first, then throws at random.",
+            "Breaking pairs early keeps the hand from locking into slow shanpon waits.",
+            "Pairs are the raw material of triplets and the head; it throws its own hand away.",
+        ),
+        "loner-dumper": (
+            "Throws isolated tiles first, then at random.",
+            "Cutting loners is the first rule of shape building and costs nothing early.",
+            "Once the loners are gone it has no idea which shape to keep.",
+        ),
+        "suit-roulette": (
+            "Picks a random suit each hand and dumps it first.",
+            "Dropping a whole suit drifts toward honitsu-like two-suit hands.",
+            "The suit is chosen by chance, not by the hand it was dealt.",
+        ),
+        "middle-child": (
+            "Always throws the middle tile of its sorted hand.",
+            "Deterministic and simple, a clean control bot.",
+            "Middle tiles are the most flexible ones; it keeps the worst tiles.",
+        ),
+        "dora-dumper": (
+            "Throws dora and red fives first, then at random.",
+            "Early dora discards are at least safe before anyone is tenpai.",
+            "Every dora thrown is a han given up for nothing.",
+        ),
+        "menzen-purist": (
+            "The stock heuristic that never calls.",
+            "Closed hands keep riichi and closed-hand han, and its pond stays readable to no one.",
+            "It gives up fast yakuhai wins and the tempo calls bring.",
+        ),
+        "kan-hater": (
+            "The stock heuristic with no kans.",
+            "No new dora for opponents and no rinshan risks.",
+            "Free kans are small value; skipping them is close to neutral.",
+        ),
+        "two-shanten-pusher": (
+            "Pushes against riichi up to two away; folds only from three away.",
+            "Hands two away still reach tenpai in time now and then and win the race.",
+            "Every push from two away risks a deal-in with little chance to win.",
+        ),
+        "tenpai-folder": (
+            "Folds to riichi even from tenpai.",
+            "It almost never deals into a riichi.",
+            "Throwing away tenpai hands gives the riichi player the hand for free.",
+        ),
+        "dealer-pusher": (
+            "Never folds as dealer; the stock heuristic otherwise.",
+            "Dealer wins pay 1.5x and keep the seat, so pushing there pays more.",
+            "Dealer deal-ins also hurt, and repeated pushes bleed points.",
+        ),
+        "late-dama": (
+            "Riichi only before its 10th discard; silent tenpai after.",
+            "Late riichi has few draws left to win, while dama keeps fold options open.",
+            "Without riichi many closed hands have no yaku and can only tsumo.",
+        ),
+        "first-riichi-only": (
+            "Riichi only when nobody else has declared.",
+            "Being first puts the pressure on everyone else.",
+            "When it does push into someone's riichi it does so without the riichi han.",
+        ),
+        "riichi-follower": (
+            "Silent tenpai by default; riichi only to chase someone else's riichi.",
+            "Chasing riichi turns a push into a fair fight with a bigger hand.",
+            "Silent hands with no yaku can't ron, so its quiet tenpai often wins nothing.",
+        ),
+        "mangan-or-fold": (
+            "Against riichi plays on only with two or more dora.",
+            "Only pushes when the hand is worth the risk.",
+            "Cheap tenpai hands folded are wins handed to the opponent.",
+        ),
+        "sakigiri": (
+            "Cuts middle tiles early and saves edges and honors as safe tiles.",
+            "Tiles thrown before a riichi can't deal in, and saved honors make folding easy.",
+            "Middle tiles are also the best shape tiles, so the hand gets a little slower.",
+        ),
+        "trap-setter": (
+            "Picks riichi waits on honors and suji traps.",
+            "Opponents who fold by suji walk straight into its wait.",
+            "It often picks a narrower wait than the best one.",
+        ),
+        "honroutou-dreamer": (
+            "Only terminals and honors, in triplets.",
+            "Honroutou plus toitoi is at least a mangan.",
+            "The hand is rare and its pond advertises it.",
+        ),
+        "wind-collector": (
+            "Keeps every wind and pons every wind it can.",
+            "Seat and round winds are yaku and wind pairs are safe-ish tiles to keep.",
+            "Guest winds are dead weight and calling them leaves no yaku.",
+        ),
+        "junchan-seeker": (
+            "Every block holds a 1 or a 9, no honors.",
+            "Junchan is worth three han closed.",
+            "It throws away every 4, 5 and 6, the most useful tiles in the set.",
+        ),
+        "sanankou-seeker": (
+            "Keeps pairs and triplets closed for concealed triplets.",
+            "Sanankou and suuankou are big hands that need no calls.",
+            "Triplet-only hands are slow and rarely come together.",
+        ),
+        "pacifist": (
+            "Never takes a ron; wins only by tsumo.",
+            "It never directly sinks another player.",
+            "It throws away most of its wins.",
+        ),
+        "mood-swing": (
+            "Flips a coin each hand: all-out push or dead-safe fold.",
+            "Unpredictable to read, and right on average half of the time.",
+            "Half its hands are thrown away before they start.",
+        ),
+        "sore-winner": (
+            "After a win, plays the next hand dead safe.",
+            "Protects a fresh lead from an immediate counter.",
+            "Gives up a whole hand of chances after every win.",
+        ),
+        "nervous-wreck": (
+            "Below 15000 points folds to any riichi or open hand.",
+            "Avoids busting out of the game.",
+            "A player in trouble needs wins, not folds, to climb.",
+        ),
+        "night-owl": (
+            "Random tiles in the East round, the full heuristic in the South.",
+            "The South round decides placements, and that is when it plays well.",
+            "It gives away the whole East round.",
+        ),
+        "procrastinator": (
+            "Keeps the tile it just drew unless throwing it is strictly better.",
+            "Its pond hides its tsumogiri pattern from readers.",
+            "Only the last tie-break changes, so it is nearly the stock heuristic.",
+        ),
+        "sniper": (
+            "Only rons the leader; never folds to the leader's riichi.",
+            "Taking points off the leader closes the gap at the top.",
+            "It turns down every other ron.",
+        ),
+        # plus variants (#125)
+        "book-kabe": (
+            "riichi-book-one plus kabe and one-chance danger reading.",
+            "Finer safety reading folds with fewer deal-ins.",
+            "Only matters while folding, which is a small share of decisions.",
+        ),
+        "book-mawashi": (
+            "riichi-book-one that side-steps instead of fully folding.",
+            "Keeps hands alive that a full fold would throw away.",
+            "Safe-enough tiles still deal in sometimes.",
+        ),
+        "book-lookahead": (
+            "riichi-book-one with two-step tile efficiency.",
+            "Better shapes reach tenpai sooner and with wider waits.",
+            "Costs a few milliseconds per decision; the gain over one-step is small.",
+        ),
+        "book-placement": (
+            "riichi-book-one with last-hand placement sense.",
+            "The last hand decides placements; leaders shouldn't gamble, last place must.",
+            "Only one hand per game is affected.",
+        ),
+        "book-plus": (
+            "riichi-book-one with kabe, mawashi, lookahead and placement.",
+            "Every rule is a known strength of human players.",
+            "Rules can interact badly; the sum may be less than the parts.",
+        ),
+        "heuristic-kabe": (
+            "The stock heuristic plus kabe and one-chance danger reading.",
+            "Finer safety reading folds with fewer deal-ins.",
+            "Only matters while folding.",
+        ),
+        "heuristic-mawashi": (
+            "The stock heuristic that side-steps instead of fully folding.",
+            "Keeps hands alive that a full fold would throw away.",
+            "Safe-enough tiles still deal in sometimes.",
+        ),
+        "heuristic-lookahead": (
+            "The stock heuristic with two-step tile efficiency.",
+            "Better shapes reach tenpai sooner and with wider waits.",
+            "Costs a few milliseconds per decision.",
+        ),
+        "heuristic-placement": (
+            "The stock heuristic with last-hand placement sense.",
+            "The last hand decides placements.",
+            "Only one hand per game is affected.",
+        ),
+        "heuristic-plus": (
+            "The stock heuristic with kabe, mawashi, lookahead and placement.",
+            "Every rule is a known strength of human players.",
+            "Rules can interact badly; the sum may be less than the parts.",
+        ),
+    }
+)
