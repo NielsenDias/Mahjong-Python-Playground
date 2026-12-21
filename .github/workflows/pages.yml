@@ -24,13 +24,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: py
         with:
           python-version: "3.13"
           cache: pip
       - uses: actions/cache@v4
         with:
           path: ~/.cache/pyodide-build
-          key: pyodide-build-0.39.4-xbuildenv-0.29.5
+          key: pyodide-build-0.39.4-xbuildenv-0.29.5-py${{ steps.py.outputs.python-version }}
       - name: Pyodide toolchain
         run: |
           pip install pyodide-build==0.39.4

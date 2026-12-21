@@ -1,4 +1,4 @@
-// Website transport (#129): routing, odds split/merge, errors. Run: node --test site/
+// Website transport (#129): routing, odds split/merge, errors. Run: node --test site/web.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -68,4 +68,33 @@ test("a start-up failure names what failed", () => {
   assert.match(text, /could not start/);
   assert.match(text, /pyodide\.js failed to load/);
   assert.match(text, /github\.com\/NielsenDias\/Mahjong-Python-Playground/);
+});
+
+test("odds and analyze skip odds workers that failed or died", async () => {
+  const log = [];
+  const part = { n: 64, sums: { win: [64, 0, 0, 0], first: [64, 0, 0, 0], deal_in: [0, 0, 0, 0], avg_rank: [64, 128, 192, 256], draw: 0 },
+    wall: { n: 86, win: [86, 0, 0, 0], draw: 0 } };
+  const game = fakeWorker("game", { api: () => ({ status: 200, body: { available: true, key: [1], pos: {} } }) }, log);
+  const ok = fakeWorker("odds", { odds: () => part, api: () => ({ status: 200, body: { analyzed: true } }) }, log);
+  const broken = fakeWorker("odds-broken", {}, log);
+  broken.ready = Promise.reject(new Error("out of memory"));
+  broken.ready.catch(() => {});
+  const dead = fakeWorker("odds-dead", {}, log);
+  dead.dead = true;
+  const client = Core.createClient({ game, odds: [broken, ok, dead] });
+  const got = await client.api("/api/odds");
+  assert.equal(got.n, 64);
+  for (let i = 0; i < 3; i++) assert.deepEqual(await client.api("/api/analyze", { text: "x" }), { analyzed: true });
+  assert.deepEqual(new Set(log.map((x) => x[0])), new Set(["game", "odds"]));
+});
+
+test("with no odds worker left, odds run on the game worker", async () => {
+  const part = { n: 8, sums: { win: [8, 0, 0, 0], first: [8, 0, 0, 0], deal_in: [0, 0, 0, 0], avg_rank: [8, 16, 24, 32], draw: 0 },
+    wall: { n: 8, win: [8, 0, 0, 0], draw: 0 } };
+  const game = fakeWorker("game", { api: () => ({ status: 200, body: { available: true, key: [2], pos: {} } }), odds: () => part }, []);
+  const broken = fakeWorker("odds", {}, []);
+  broken.ready = Promise.reject(new Error("out of memory"));
+  broken.ready.catch(() => {});
+  const client = Core.createClient({ game, odds: [broken] });
+  assert.equal((await client.api("/api/odds")).n, 8);
 });

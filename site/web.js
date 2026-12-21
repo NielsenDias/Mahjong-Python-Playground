@@ -52,9 +52,11 @@ const PlaygroundWebCore = (() => {
       return got.body;
     }
 
-    function oddsWorker() {
-      const pool = workers.odds.length ? workers.odds : [workers.game];
-      return pool[turn++ % pool.length];
+    // the odds workers that started and are still running; the game worker if none are
+    async function oddsPool() {
+      const started = await Promise.allSettled(workers.odds.map((w) => w.ready));
+      const live = workers.odds.filter((w, i) => started[i].status === "fulfilled" && !w.dead);
+      return live.length ? live : [workers.game];
     }
 
     async function odds() {
@@ -62,8 +64,7 @@ const PlaygroundWebCore = (() => {
       if (!got.available) return got;
       const key = JSON.stringify(got.key);
       if (cache.has(key)) return cache.get(key);
-      const pool = workers.odds.length ? workers.odds : [workers.game];
-      await Promise.all(pool.map((w) => w.ready));
+      const pool = await oddsPool();
       const parts = await Promise.all(pool.map((w, i) => w.call({ type: "odds", job: { pos: got.pos, part: i, parts: pool.length } })));
       const merged = mergeOdds(parts);
       cache.set(key, merged);
@@ -76,7 +77,8 @@ const PlaygroundWebCore = (() => {
       if (path === "/api/odds") return odds();
       const msg = { type: "api", method: body === undefined ? "GET" : "POST", path, query, body: body === undefined ? null : body };
       if (path === "/api/analyze") {
-        const w = oddsWorker();
+        const pool = await oddsPool();
+        const w = pool[turn++ % pool.length];
         await w.ready;
         return answer(await w.call(msg));
       }
@@ -115,6 +117,7 @@ if (typeof module !== "undefined" && module.exports) {
     });
     const progress = (text) => { const p = document.getElementById("web-progress"); if (p) p.textContent = text; };
     const fail = (why) => {
+      if (!overlay.isConnected) document.body.append(overlay);  // a crash after start
       overlay.classList.add("failed");
       overlay.innerHTML = `<div><h1>Mahjong Playground</h1><p></p></div>`;
       overlay.querySelector("p").textContent = Core.failureText(why);
@@ -138,16 +141,23 @@ if (typeof module !== "undefined" && module.exports) {
         if (m.type === "error") p.no(new Error(m.message));
         else p.ok(m.result);
       };
-      w.onerror = (e) => readyFail(new Error(e.message || "the worker could not start"));
+      const handle = { role, ready, dead: false };
+      w.onerror = (e) => {
+        const err = new Error(e.message || "the worker stopped");
+        readyFail(err);  // no-op once started
+        handle.dead = true;
+        for (const p of pending.values()) p.no(err);
+        pending.clear();
+        if (role === "game") fail(`the game stopped (${err.message}); reload the page`);
+      };
       w.postMessage({ type: "init", role, config: C });
-      return {
-        role,
-        ready,
+      return Object.assign(handle, {
         call(msg) {
+          if (handle.dead) return Promise.reject(new Error("the worker stopped"));
           const id = next++;
           return new Promise((ok, no) => { pending.set(id, { ok, no }); w.postMessage(Object.assign({ id }, msg)); });
         },
-      };
+      });
     }
 
     const nOdds = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));

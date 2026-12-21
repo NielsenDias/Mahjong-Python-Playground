@@ -68,14 +68,19 @@ def parse_ref(text: str) -> GameRef | None:
     return None
 
 
-def _browser_get(url: str) -> bytes:
-    """GET from inside a Pyodide web worker: synchronous XHR (allowed in workers)."""
+def _browser_get(url: str, timeout: float) -> bytes:
+    """GET from inside a Pyodide web worker: synchronous XHR (allowed in workers, and so is
+    a timeout there). Network failures and timeouts come back as ``OSError``."""
     import js  # Pyodide only
 
     xhr = js.XMLHttpRequest.new()
     xhr.open("GET", url, False)
+    xhr.timeout = int(timeout * 1000)
     xhr.overrideMimeType("text/plain; charset=x-user-defined")  # raw bytes as text
-    xhr.send()
+    try:
+        xhr.send()
+    except Exception as e:  # pyodide.ffi.JsException: offline, CORS, timeout
+        raise OSError(str(e) or "network error") from None
     if xhr.status != 200:
         raise urllib.error.HTTPError(url, int(xhr.status), str(xhr.statusText), {}, None)  # type: ignore[arg-type]
     return bytes(ord(c) & 0xFF for c in str(xhr.responseText))
@@ -85,7 +90,7 @@ def http_get(url: str, data: bytes | None = None, timeout: float = 20) -> bytes:
     """GET (or POST ``data`` as a form) with a generic User-Agent; in the browser (the
     website), a GET through the worker's XHR."""
     if sys.platform == "emscripten":
-        return _browser_get(url)
+        return _browser_get(url, timeout)
     req = urllib.request.Request(url, data=data, headers={"User-Agent": "mahjong-playground"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()

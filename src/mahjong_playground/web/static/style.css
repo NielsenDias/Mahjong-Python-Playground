@@ -56,7 +56,7 @@ body { font: 15px/1.45 var(--sans); color: var(--ink); background: var(--rim); }
 .tile {
   --w: var(--ts);
   width: var(--w); height: calc(var(--w) * 1.36); flex: none; position: relative;
-  background: url(/tiles/Front.svg) center / 100% 100% no-repeat;
+  background: url(tiles/Front.svg) center / 100% 100% no-repeat;
   filter: drop-shadow(0 2px 0 #b7ad97) drop-shadow(0 3px 3px rgba(0, 0, 0, .25));
   border: 0; padding: 0; display: inline-block;
 }

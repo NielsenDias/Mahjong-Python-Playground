@@ -1,6 +1,7 @@
 """Website behaviour on the Python side: results snapshot, browser fetch, odds jobs (#129)."""
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -67,6 +68,49 @@ def test_browser_riichicity_shows_guide(monkeypatch):
     with pytest.raises(ImportError_, match=r"rc\.honk\.li"):
         fetch_record(GameRef("riichicity", "d1qevh46mcid4gc9cop0"),
                      lambda u, d: pytest.fail("no request from the browser"))  # fmt: skip
+
+
+class _FakeXHR:
+    def __init__(self, fail):
+        self.fail, self.timeout, self.status, self.statusText = fail, 0, 200, "OK"
+        self.responseText = "<mjloggm/>"
+
+    def open(self, method, url, sync):
+        pass
+
+    def overrideMimeType(self, mime):
+        pass
+
+    def send(self):
+        if self.fail:
+            raise RuntimeError("NetworkError: Failed to execute 'send' on 'XMLHttpRequest'")
+
+
+def _fake_js(monkeypatch, fail):
+    import types
+
+    made = []
+
+    def new():
+        made.append(_FakeXHR(fail))
+        return made[-1]
+
+    js = types.SimpleNamespace(XMLHttpRequest=types.SimpleNamespace(new=new))
+    monkeypatch.setitem(sys.modules, "js", js)
+    monkeypatch.setattr(fetch.sys, "platform", "emscripten")
+    return made
+
+
+def test_browser_network_error_names_the_site(monkeypatch):
+    _fake_js(monkeypatch, fail=True)
+    with pytest.raises(ImportError_, match="could not get the game from tenhou.net: Network"):
+        fetch.fetch_record(fetch.GameRef("tenhou", "2024010100gm-00a9-0000-12345678"))
+
+
+def test_browser_fetch_has_a_timeout(monkeypatch):
+    made = _fake_js(monkeypatch, fail=False)
+    fetch.http_get("https://tenhou.net/0/log/?x", timeout=20)
+    assert made[0].timeout == 20000
 
 
 def test_browser_network_seats_say_app(monkeypatch):

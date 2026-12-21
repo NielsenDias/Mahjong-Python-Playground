@@ -479,3 +479,5 @@ def test_static_paths_are_relative():
     for js in static.glob("*.js"):
         text = js.read_text()
         assert "`/tiles" not in text and 'fetch("/' not in text, js.name
+    for css in static.glob("*.css"):
+        assert "url(/" not in css.read_text(), css.name
