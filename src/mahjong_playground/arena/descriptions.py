@@ -605,6 +605,330 @@ DESCRIPTIONS: dict[str, str] = {
 }
 
 
+# Shared text for the plus variants (arena/bots/plus.py, #125).
+_KABE = (
+    "Kabe: it judges danger per ryanmen side. A middle tile can be the wait of two "
+    "two-sided shapes; each side is ruled out by suji (the tile three away already in "
+    "that player's pond) or by kabe (all copies of a tile the shape needs are visible). "
+    "With both sides ruled out only kanchan, tanki or shanpon can hit it; a side with "
+    "only one copy left (one-chance) counts a little safer. Honors are judged by copies "
+    "left, and dora are counted as more dangerous."
+)
+_MAWASHI = (
+    "Mawashi (side-stepping): when its push/fold says fold, any tile about as safe as a "
+    "suji terminal or a mostly visible honor counts as safe, so among those it keeps "
+    "the hand moving toward tenpai instead of breaking it up for the very safest tile."
+)
+_LOOKAHEAD = (
+    "Lookahead: when several discards keep the hand equally close to tenpai, it "
+    "compares the four with the most acceptance by what comes next: for every draw "
+    "that would improve the hand, how wide the best next shape would be, weighted by "
+    "copies unseen (two-step acceptance). It only changes the base choice when "
+    "another discard is strictly better by that measure. It does this only while not "
+    "folding and not yet tenpai."
+)
+_PLACEMENT = (
+    "Placement: in the last hand of the game (South 4, or East 4 in an East-only "
+    "game, and any extra West hands) a leader 4000 or more points ahead treats any "
+    "riichi or two-meld hand as a threat, folds to it even when tenpai and skips "
+    "calls; whoever is in last place never folds and never skips calls there. Every "
+    "other hand plays as usual."
+)
+_BOOK = (
+    "Base: riichi-book-one. Discards for the most tile acceptance; riichi as soon as a "
+    "closed hand is tenpai unless the wait is dead or a yaku plus three dora make dama "
+    "worth it; pons value honors and opens for tanyao; folds against riichi or big "
+    "open hands from two away, pushes at one away only with three dora, and when "
+    "tenpai pushes with a good wait or an expensive hand."
+)
+
+DESCRIPTIONS.update(
+    {
+        # --- more tier 1 (#124) -------------------------------------------------------------
+        "pair-breaker": (
+            "Splits up its pairs before anything else: if it holds two or more copies of "
+            "any tile it throws one of those, picked at random; only when it has no pairs "
+            "does it throw a random tile.\n\n" + _SIMPLE + "\n\nPairs are where a hand's "
+            "head and its triplets come from, so it keeps tearing down exactly the shapes "
+            "a winning hand needs; tenpai happens mostly by accident."
+        ),
+        "loner-dumper": (
+            "Throws isolated tiles first: an honor it holds only one of, or a number tile "
+            "with no other tile of its suit within two ranks (nothing it could form a "
+            "sequence with). It picks at random among those; when nothing is isolated it "
+            "throws a random tile.\n\n" + _SIMPLE + "\n\nCutting loners first is the first "
+            "rule every beginner learns, so it builds shapes far better than random, but "
+            "it has no idea of shanten or tile acceptance once the loners are gone."
+        ),
+        "suit-roulette": (
+            "At the start of every hand it spins a wheel and picks one of the three suits "
+            "(man, pin or sou) to get rid of. It throws a random tile of that suit while "
+            "it has one; after that it throws a random tile of anything.\n\n"
+            + _SIMPLE
+            + "\n\nDumping one suit drifts it toward a two-suit hand, but with random "
+            "discards it rarely gets anywhere near tenpai."
+        ),
+        "middle-child": (
+            "Sorts the tile types it can discard (man 1-9, pin 1-9, sou 1-9, then the "
+            "honors) and always throws the one in the middle of that list, whatever it "
+            "is.\n\n" + _SIMPLE + "\n\nThrowing the middle of the hand means it keeps "
+            "losing its most flexible number tiles and keeps its edge tiles and honors, "
+            "the opposite of good shape building. It is fully deterministic."
+        ),
+        "dora-dumper": (
+            "Thinks dora bring bad luck: it throws a red five whenever it can, then any "
+            "dora tile it holds, and only then a random tile.\n\n" + _SIMPLE + "\n\nDora "
+            "are worth a han each, so it throws away its own value, and a dora discarded "
+            "early also tells the table its hand is cheap. The mirror image of "
+            "dora-hoarder."
+        ),
+        # --- more tier 2 (#124) -------------------------------------------------------------
+        "menzen-purist": (
+            "The stock heuristic that never opens its hand: it passes every chi, pon and "
+            "open kan, even a pon of a dragon pair. Closed and added kans stay as in the "
+            "stock heuristic, and so does everything else.\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
+            + "\n\nStaying closed keeps riichi and the closed-hand bonuses, but it gives up "
+            "the cheap, fast yakuhai hands that win many races."
+        ),
+        "kan-hater": (
+            "The stock heuristic with no kans at all: it never declares a closed or an "
+            "added kan, even when the kan would cost it nothing (it never declares open "
+            "kans either way).\n\n" + _HEUR + " " + _HEUR_FOLD + "\n\nKans flip a new dora "
+            "for everyone and give a replacement draw; skipping them is a small, almost "
+            "neutral change that measures what the stock kan rule is worth."
+        ),
+        "one-shanten-pusher": (
+            "The stock heuristic with braver defence: against a riichi it keeps pushing "
+            "when it is one tile away from tenpai and folds only from two or more away "
+            "(the stock bot folds whenever it isn't tenpai).\n\n" + _HEUR + "\n\nWhen it "
+            "does fold it throws the safest tile (genbutsu, then visible honors, then suji) "
+            "and passes calls while anyone is in riichi. Pushing at one away wins more "
+            "races and deals in more often."
+        ),
+        "tenpai-folder": (
+            "The stock heuristic with the most timid defence: when an opponent is in "
+            "riichi it folds even from tenpai, unless it is already in riichi itself (then "
+            "it can't change its hand). It throws the safest tile: genbutsu, then visible "
+            "honors, then suji, then the rest, and passes every call while anyone is in "
+            "riichi.\n\n" + _HEUR + "\n\nGiving up tenpai hands saves deal-ins but throws "
+            "away many hands that would have won the race."
+        ),
+        "dealer-pusher": (
+            "As dealer it never folds and never skips calls because of a riichi: the "
+            "dealer gets 1.5 times the points and keeps the seat when it wins or is "
+            "tenpai, so it fights every dealer hand. As a non-dealer it plays the stock "
+            "heuristic, folding against riichi unless tenpai.\n\n" + _HEUR + " " + _HEUR_FOLD
+        ),
+        "late-dama": (
+            "The stock heuristic with a riichi deadline: it declares riichi only before "
+            "its 10th discard. Tenpai later than that it stays silent (dama), keeping the "
+            "freedom to change its wait and to fold, and leaving nothing on the table if "
+            "the hand ends in a draw.\n\n" + _HEUR + " " + _HEUR_FOLD + "\n\nSilent tenpai "
+            "can still win only with a yaku; a closed hand with no other yaku can't ron "
+            "without riichi, so many of its late tenpai hands are only good for tsumo."
+        ),
+        "first-riichi-only": (
+            "Declares riichi only when nobody else is in riichi yet; if someone already "
+            "declared, it stays silent (dama) when tenpai. Otherwise the stock "
+            "heuristic.\n\n" + _HEUR + " " + _HEUR_FOLD + "\n\nThe idea is to be the one "
+            "applying pressure rather than joining a riichi war; the cost is losing the "
+            "riichi yaku when it does end up pushing against someone."
+        ),
+        "riichi-follower": (
+            "Never starts a riichi: tenpai it stays silent (dama) by default and declares "
+            "riichi only to answer someone else's riichi (a chasing riichi, oikake). "
+            "Otherwise the stock heuristic.\n\n" + _HEUR + " " + _HEUR_FOLD + "\n\nSilent "
+            "tenpai with no other yaku can only win by tsumo, so its quiet hands are much "
+            "weaker than they look; its loud ones come late and against a threat."
+        ),
+        "mangan-or-fold": (
+            "Against a riichi it only plays on with an expensive hand: if it holds fewer "
+            "than two dora (counting red fives and dora in its melds) it folds even from "
+            "tenpai, unless it is already in riichi. With two or more dora it follows the "
+            "stock rule (fold unless tenpai).\n\n" + _HEUR + "\n\nWhen it folds it throws "
+            "genbutsu, then visible honors, then suji, and passes every call while anyone "
+            "is in riichi."
+        ),
+        "sakigiri": (
+            "Ahead-of-time cutting (sakigiri): among discards that are equally good for "
+            "speed and acceptance, it throws middle tiles first and keeps terminals and "
+            "honors for later, the reverse of the stock order. A middle tile thrown before "
+            "anyone declares riichi can't deal in, while kept edges and honors become safe "
+            "tiles to fold with later. Dora and red fives are still kept, and once anyone "
+            "is in riichi it uses the stock order again.\n\n" + _HEUR + " " + _HEUR_FOLD
+        ),
+        "trap-setter": (
+            "Chooses its riichi wait to look safe: among the discards that keep it tenpai "
+            "it picks the one whose winning tiles include the most honors and the most "
+            "suji traps (a tile three away from one of its own discards, which opponents "
+            "read as safe). Ties go to the wider wait. It always declares riichi when "
+            "tenpai and never folds.\n\n" + _HEUR + "\n\nTraps catch players who fold by "
+            "suji, but its waits are often narrower than the widest available."
+        ),
+        # --- more tier 3 (#124) -------------------------------------------------------------
+        "honroutou-dreamer": (
+            "Dreams of honroutou: a hand made only of terminals (1s and 9s) and honors, in "
+            "triplets and a pair. It keeps only those tiles and throws every 2-8 first; "
+            "among the rest it throws whatever keeps it closest to four triplets and a "
+            "pair. It pons any terminal or honor that helps and never chis.\n\n"
+            + _OBSESSED
+            + " Honroutou always comes with toitoi, so a win is at least a mangan, but the "
+            "hand is rare and its discards scream what it wants."
+        ),
+        "wind-collector": (
+            "Collects winds. It never throws an East, South, West or North while it has "
+            "anything else, and pons every wind it is offered, value wind or not. Its other "
+            "discards keep the hand as close to tenpai as possible.\n\n"
+            + _OBSESSED
+            + " Seat and round winds are yaku, but guest winds held in pairs and triplets "
+            "are just dead weight, and calling them leaves hands with no yaku."
+        ),
+        "junchan-seeker": (
+            "Wants junchan: every set and the pair must contain a 1 or a 9, with no honors "
+            "at all. It throws honors and 4s, 5s and 6s first (they can't be in a junchan "
+            "block), then whatever keeps it closest to tenpai within those tiles, and calls "
+            "chi or pon only with them.\n\n" + _OBSESSED + " Junchan is worth three han "
+            "closed (two open) but needs a very particular hand."
+        ),
+        "sanankou-seeker": (
+            "Keeps pairs and triplets and never calls: it measures its hand by how close "
+            "it is to four triplets and a pair, all concealed, so it chases concealed "
+            "triplets (sanankou, and suuankou if the tiles allow). It throws the tile that "
+            "keeps that count lowest and declares riichi when tenpai.\n\n"
+            + _OBSESSED
+            + " Concealed triplets are valuable but rare; most hands never get there."
+        ),
+        # --- more tier 4 (#124) -------------------------------------------------------------
+        "pacifist": (
+            "Never takes points directly from another player: it refuses every ron and "
+            "only wins by drawing its own winning tile (tsumo). Everything else is the "
+            "stock heuristic.\n\n" + _HEUR + " " + _HEUR_FOLD + "\n\nA tsumo spreads the "
+            "cost over everyone, so it hurts nobody in particular, but turning down rons "
+            "throws away most of its wins and leaves its winning tiles in other ponds "
+            "(furiten until it draws)."
+        ),
+        "mood-swing": (
+            "Flips a coin at the start of every hand. Heads: an all-out push hand, the "
+            "stock heuristic that never folds and never skips calls. Tails: a dead-safe "
+            "hand, where it treats every opponent as a threat from the first discard, "
+            "always throws its safest tile, never declares riichi and passes every "
+            "call.\n\n" + _HEUR + "\n\nAn impression of a player whose game depends on "
+            "how they feel today."
+        ),
+        "sore-winner": (
+            "After winning a hand it protects the gain: the next hand it plays dead safe, "
+            "treating every opponent as a threat, throwing its safest tile, skipping calls "
+            "and never declaring riichi unless it is already in. After any hand it didn't "
+            "win it plays the stock heuristic again.\n\n" + _HEUR + " " + _HEUR_FOLD
+        ),
+        "nervous-wreck": (
+            "Gets nervous when low on points: below 15000 it treats any riichi and any "
+            "opponent with a call as a threat and folds to it even from tenpai (unless it "
+            "is in riichi), throwing its safest tile and passing calls. With 15000 or more "
+            "it plays the stock heuristic.\n\n" + _HEUR + " " + _HEUR_FOLD + "\n\nFolding "
+            "protects against busting out, but a player in trouble needs wins to climb."
+        ),
+        "night-owl": (
+            "Half asleep for the East round: on its own turns it throws a random tile and "
+            "never declares riichi or kyuushu (it still takes any win and makes the stock "
+            "heuristic's calls). From "
+            "the South round on it wakes up and plays the stock heuristic in full.\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
+            + "\n\nIn an East-only game it never wakes up."
+        ),
+        "procrastinator": (
+            "Puts off decisions: it keeps whatever tile it just drew unless throwing that "
+            "tile is strictly better for speed and acceptance. Among equally good discards "
+            "it throws an older tile, so it rarely throws the drawn tile straight away "
+            "(tsumogiri).\n\n" + _HEUR + " " + _HEUR_FOLD + "\n\nThis changes only the "
+            "last tie-break, so it plays almost exactly like the stock heuristic, but its "
+            "pond reads differently."
+        ),
+        "sniper": (
+            "Hunts the leader: it only takes a ron from whoever has the most points "
+            "(among the other three), never folds against the leader's riichi, and pons "
+            "when that skips the leader's turn without slowing its own hand. Against "
+            "everyone else it plays the stock heuristic, and it always takes a tsumo.\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
+        ),
+        # --- plus variants (#125) -----------------------------------------------------------
+        "book-kabe": "riichi-book-one with one extra rule.\n\n" + _KABE + "\n\n" + _BOOK,
+        "book-mawashi": "riichi-book-one with one extra rule.\n\n" + _MAWASHI + "\n\n" + _BOOK,
+        "book-lookahead": (
+            "riichi-book-one with one extra rule.\n\n" + _LOOKAHEAD + "\n\n" + _BOOK
+        ),
+        "book-placement": (
+            "riichi-book-one with one extra rule.\n\n" + _PLACEMENT + "\n\n" + _BOOK
+        ),
+        "book-plus": (
+            "riichi-book-one with all four extra rules.\n\n"
+            + _KABE
+            + "\n\n"
+            + _MAWASHI
+            + "\n\n"
+            + _LOOKAHEAD
+            + "\n\n"
+            + _PLACEMENT
+            + "\n\n"
+            + _BOOK
+        ),
+        "heuristic-kabe": (
+            "The stock heuristic with one extra rule.\n\n"
+            + _KABE
+            + "\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
+        ),
+        "heuristic-mawashi": (
+            "The stock heuristic with one extra rule.\n\n"
+            + _MAWASHI
+            + "\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
+        ),
+        "heuristic-lookahead": (
+            "The stock heuristic with one extra rule.\n\n"
+            + _LOOKAHEAD
+            + "\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
+        ),
+        "heuristic-placement": (
+            "The stock heuristic with one extra rule.\n\n"
+            + _PLACEMENT
+            + "\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
+        ),
+        "heuristic-plus": (
+            "The stock heuristic with all four extra rules.\n\n"
+            + _KABE
+            + "\n\n"
+            + _MAWASHI
+            + "\n\n"
+            + _LOOKAHEAD
+            + "\n\n"
+            + _PLACEMENT
+            + "\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
+        ),
+    }
+)
+
+
 def describe(name: str) -> str:
     """The long description of a registry bot (its one-liner if none is written)."""
     if name in DESCRIPTIONS:

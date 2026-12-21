@@ -13,7 +13,7 @@ is what training runs on.
 > local web GUI for play-testing and replays, game import from Tenhou / Mahjong Soul /
 > Riichi City (tenhou.net/6 JSON) and mjai logs, the RL interface (observation encoding,
 > PettingZoo and vectorized envs, rewards), the C++ core, PPO training with native bot
-> opponents, behaviour cloning from Tenhou Houou games, and **Elo World**: a zoo of ~60
+> opponents, behaviour cloning from Tenhou Houou games, and **Elo World**: a zoo of ~100
 > weird bots with duplicate tournaments, ratings and per-bot PDF profiles. See the
 > [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones) and
 > the roadmap below.
@@ -72,8 +72,10 @@ a custom first hand, and download or replay game logs.
   into skill bands by Elo World rating (unrated bots last), with the Elo next to each name.
   Networks come from
   `--bot mortal:PATH.pth` / `--bot ckpt:PATH.pt` (repeatable) add Mortal weights or our own
-  checkpoints. A network that can't load (no torch, no `MORTAL_DIR`, missing file) is shown
-  greyed out with the reason. `scripts/gui.sh` sets `MORTAL_DIR` and adds every `*.pth` in
+  checkpoints. A network that can't load (no torch, no Mortal checkout, missing file) is
+  shown greyed out with the reason. Mortal is found through `MORTAL_DIR`, or without it
+  when the weights folder sits next to the `Mortal` checkout (`ext/weights` +
+  `ext/Mortal/mortal`). `scripts/gui.sh` sets `MORTAL_DIR` and adds every `*.pth` in
   `$MORTAL_WEIGHTS` (default `~/Documents/git/ext/weights`) and every `runs/*/best.pt`.
   Each seat has a **How … plays** box that explains the bot's rules in full.
 - **Reasoning.** "Last moves" shows why bots chose their action: the heuristic's candidate
@@ -144,7 +146,7 @@ bot the events its seat may see and maps its reactions back to actions.
 [Yuchen1457/mortal-582500](https://huggingface.co/Yuchen1457/mortal-582500) or
 [hhim8826/mortal3-b40c192](https://huggingface.co/hhim8826/mortal3-b40c192), and pass
 `mortal:/path/to/model.pth` anywhere a bot name goes, with `MORTAL_DIR` pointing at
-`Mortal/mortal`. It runs in-process at ~75 ms per decision on one CPU thread
+`Mortal/mortal` (or the weights folder next to the `Mortal` checkout). It runs in-process at ~75 ms per decision on one CPU thread
 (`MORTAL_THREADS`), roughly 10 s per hanchan.
 
 - **Mahjong Soul**: [tensoul](https://github.com/Equim-chan/tensoul) /
@@ -200,7 +202,10 @@ mahjong-eloworld --bots ckpt:runs/ppo1/last.pt,heuristic,random --seeds 16 -o ew
 of the game. It writes `log.csv`, periodic checkpoints and duplicate evaluations against
 `--eval-opponents`. `--bots N` puts N native heuristic bots at every table (random seats
 each game); they play inside C++, so the env stays fast. Every option is a flag (`mahjong-train -h`). Any checkpoint can be a
-bot in the arena or evaluate as `ckpt:PATH` (greedy) or `ckpt:PATH?sample`. Memory use is
+bot in the arena or evaluate as `ckpt:PATH` (greedy) or `ckpt:PATH?sample`;
+`ckpt:PATH?rules=defense,riichi,placement` (any subset, also `?sample&rules=...`) puts the
+plus bots' rules on top of the network: riichi-book-one's push/fold with kabe + mawashi
+tile choice when it says fold, riichi whenever legal, last-hand placement sense. Memory use is
 about `envs x steps x 7 KB` for the rollout (~56 MB by default). On CPU expect ~2k
 steps/s.
 
@@ -270,8 +275,17 @@ Every pair of bots plays duplicate games: seats A B A B and B A B A over the sam
 so neither side gets luckier walls. `--tables` adds random four-bot tables. Ratings are a
 Bradley-Terry fit of who placed above whom, on the Elo scale, with bootstrap confidence
 intervals. The HTML report has the leaderboard and a head-to-head heatmap. Games are
-cached in `games.jsonl`, so adding a bot only plays its new games. New bots register with
+cached in `games.jsonl`, so adding a bot only plays its new games, and the report rates
+every cached game (same rules) among the listed bots, so a later run with fewer seeds never
+shrinks the data. Results are read into a compact column table (~160 bytes a game), so
+caches of a million games are fine. New bots register with
 `@register(name, tier, desc)` in `mahjong_playground.arena.registry`.
+
+The **plus** bots measure what single rules are worth: `book-*` and `heuristic-*` add one
+rule to riichi-book-one or the stock heuristic (`kabe`: suji/kabe/one-chance danger
+reading; `mawashi`: side-step with safe-enough tiles instead of a full fold; `lookahead`:
+two-step tile efficiency; `placement`: last-hand leader folds, last place pushes), and
+`book-plus` / `heuristic-plus` add all four.
 
 Bot profiles put each bot at a table with three `baseline` players (pushes for 6 turns,
 then folds to any riichi or three-meld hand unless tenpai) in every seat, and write a
