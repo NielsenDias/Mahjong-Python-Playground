@@ -106,11 +106,6 @@ button.tile.legal:focus-visible { box-shadow: 0 0 0 3px var(--brass); }
 .seatcard .stick { width: 70%; height: 5px; border-radius: 3px; margin-top: 4px; background: var(--ivory); position: relative; }
 .seatcard .stick::after { content: ""; position: absolute; left: 50%; top: 0; width: 5px; height: 5px; border-radius: 50%; background: var(--vermilion); transform: translateX(-50%); }
 .sc-0 { grid-area: 3 / 2; } .sc-1 { grid-area: 2 / 3; } .sc-2 { grid-area: 1 / 2; } .sc-3 { grid-area: 2 / 1; }
-.seat-name {
-  position: absolute; left: 50%; bottom: calc(var(--table) * .025 + var(--ts) * 1.5 + 8px);
-  transform: translateX(-50%); font-size: 12px; color: #cfe1d9; opacity: .8; white-space: nowrap;
-}
-.layer[data-pos="0"] .seat-name { display: none; }
 
 /* --- actions ------------------------------------------------------------------- */
 #actions {
@@ -325,3 +320,41 @@ table.h2h th.col span { display: inline-block; writing-mode: vertical-rl; transf
 #speed-ms { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 4.5em; }
 #seats .row { flex-wrap: nowrap; }
 #seats .row select { flex: 1; min-width: 0; }
+
+/* player plates in the table corners (#112) */
+#plates { position: absolute; inset: 0; pointer-events: none; }
+.plate {
+  position: absolute; display: flex; align-items: center; gap: .45em;
+  max-width: 19%; padding: .35em .6em .35em .45em; border-radius: 8px;
+  background: rgba(18, 32, 27, .78); box-shadow: 0 0 0 1px rgba(201, 165, 90, .35);
+  color: var(--ivory); font-size: calc(var(--table) * .016); line-height: 1.15;
+  transition: box-shadow .2s, background .2s; pointer-events: auto;
+}
+.pl-0 { left: 2.2%; bottom: calc(3% + var(--t) * 1.5); } .pl-1 { right: 2.2%; bottom: calc(3% + var(--t) * 1.5); }
+.pl-2 { right: 2.2%; top: 2.2%; }   .pl-3 { left: 2.2%; top: 2.2%; }
+.plate .wind { font: calc(var(--table) * .03) / 1 var(--serif); color: #c8c0ad; }
+.plate .who { display: flex; flex-direction: column; min-width: 0; }
+.plate .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.plate .score { color: var(--brass); font-variant-numeric: tabular-nums; }
+.plate .chip {
+  align-self: flex-start; font-size: .72em; text-transform: uppercase; letter-spacing: .05em;
+  padding: .05em .35em; border-radius: 3px; background: var(--brass); color: var(--ink);
+}
+.plate .stick { position: absolute; left: 12%; right: 12%; bottom: -4px; height: 4px; border-radius: 2px; background: var(--ivory); }
+.plate .stick::after { content: ""; position: absolute; left: 50%; top: 0; width: 4px; height: 4px; border-radius: 50%; background: var(--vermilion); transform: translateX(-50%); }
+.plate.turn { background: rgba(28, 52, 43, .92); box-shadow: 0 0 0 2px var(--brass), 0 0 16px rgba(201, 165, 90, .55); }
+.plate.turn .wind { color: var(--vermilion); }
+
+/* turn and latest-discard cues (#113) */
+.pond .tile.latest { outline: 2px solid var(--brass); outline-offset: 1px; border-radius: 3px; }
+.pond .tile.fresh { animation: drop-in .22s ease-out; }
+@keyframes drop-in { from { transform: translateY(-40%) scale(1.15); opacity: .2; } to { transform: none; opacity: 1; } }
+.pond .tile.sideways.fresh { animation: none; }
+.layer[data-pos="0"].my-turn .hand { filter: drop-shadow(0 0 10px rgba(201, 165, 90, .55)); }
+#status.my-turn { color: var(--ink); font-weight: 600; animation: pulse 1.6s ease-in-out 2; }
+@keyframes pulse { 50% { color: var(--vermilion); } }
+@media (prefers-reduced-motion: reduce) {
+  .pond .tile.fresh, #status.my-turn { animation: none; }
+  .plate { transition: none; }
+}
+.pond .tile.offered.latest { outline-color: var(--vermilion); outline-width: 3px; }

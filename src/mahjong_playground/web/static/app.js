@@ -88,6 +88,11 @@ function render() {
     renderSeat(document.querySelector(`.layer[data-pos="${pos}"]`), s, p, pos, me === p ? legal : [], v);
   }
   renderCompass(s, viewer);
+  renderPlates(s, viewer, v);
+  markLatestDiscard(s, viewer);
+  const myTurn = !replay && waiting.length > 0 && !v.round_end;
+  document.querySelector('.layer[data-pos="0"]').classList.toggle("my-turn", myTurn);
+  $("#status").classList.toggle("my-turn", myTurn);
   renderActions(legal, me, s);
   renderSide(v);
   renderResult(v);
@@ -103,11 +108,6 @@ function renderSeat(layer, s, p, pos, legal, v) {
   layer.replaceChildren();
   const seat = s.seats[p];
   const big = pos === 0;
-
-  const name = document.createElement("div");
-  name.className = "seat-name";
-  name.textContent = botLabel(v.mode === "replay" ? (v.agents[p] || "") : v.names[p]);
-  layer.appendChild(name);
 
   const row = document.createElement("div");
   row.className = "hand-row";
@@ -156,6 +156,52 @@ function renderSeat(layer, s, p, pos, legal, v) {
     pond.lastChild && pond.lastChild.classList.add("offered");
   }
   layer.appendChild(pond);
+}
+
+function seatName(v, p) {
+  if (v.mode === "play" && v.kinds[p] === "human") return "You";
+  return botLabel(v.mode === "replay" ? (v.agents[p] || `Seat ${p}`) : v.names[p]);
+}
+
+// Upright plates in the table corners: wind, name, score, dealer, riichi, turn (#112, #113).
+function renderPlates(s, viewer, v) {
+  const box = $("#plates");
+  box.replaceChildren();
+  for (let pos = 0; pos < 4; pos++) {
+    const p = (viewer + pos) % 4;
+    const seat = s.seats[p];
+    const el = document.createElement("div");
+    const turn = s.turn === p && s.phase !== 2 && !v.round_end;
+    el.className = `plate pl-${pos}` + (turn ? " turn" : "") + (seat.riichi ? " riichi" : "");
+    const name = seatName(v, p);
+    el.title = `Seat ${p}, ${WINDS[seat.wind]}${seat.wind === "E" ? " (dealer)" : ""}: ${name}`;
+    el.innerHTML = `<span class="wind">${KANJI[seat.wind]}</span>` +
+      `<span class="who"><span class="name">${escapeHtml(name)}</span>` +
+      `<span class="score">${seat.score.toLocaleString()}</span></span>` +
+      (seat.wind === "E" ? '<span class="chip" title="Dealer">dealer</span>' : "") +
+      (seat.riichi ? '<span class="stick" title="Riichi"></span>' : "");
+    box.appendChild(el);
+  }
+}
+
+// The newest discard on the table: outline it, and drop it in when it just arrived (#113).
+let latest = null;     // {p, n, fresh}: seat that discarded last and its pond length then
+let latestLens = null; // pond lengths at the previous render
+function markLatestDiscard(s, viewer) {
+  const lens = s.seats.map((x) => x.discards.length);
+  if (latestLens) {
+    for (let p = 0; p < 4; p++) if (lens[p] === latestLens[p] + 1) latest = { p, n: lens[p], fresh: true };
+  }
+  if (latest && lens[latest.p] !== latest.n) latest = null; // new round or replay jump
+  latestLens = lens;
+  if (!latest) return;
+  const pos = (latest.p - viewer + 4) % 4;
+  const tile = document.querySelector(`.layer[data-pos="${pos}"] .pond`)?.lastElementChild;
+  if (tile) {
+    tile.classList.add("latest");
+    if (latest.fresh) tile.classList.add("fresh");
+  }
+  latest.fresh = false;
 }
 
 function renderCompass(s, viewer) {
