@@ -373,11 +373,12 @@ def test_static_files_served():
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
         html = urllib.request.urlopen(base + "/").read().decode()
-        for name in ("results.js", "sound.js", "scenario.js", "app.js"):
+        for name in ("results.js", "analyze.js", "sound.js", "scenario.js", "app.js"):
             assert f'src="/{name}"' in html
             r = urllib.request.urlopen(f"{base}/{name}")
             assert r.status == 200 and "javascript" in r.headers["Content-Type"]
         assert 'id="results-view"' in html and 'data-view="results"' in html
+        assert 'id="analyze-view"' in html and 'data-view="analyze"' in html
     finally:
         httpd.shutdown()
         httpd.server_close()

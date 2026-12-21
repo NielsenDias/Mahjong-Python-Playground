@@ -115,7 +115,8 @@ def _rows(stats: dict, names: list[str], wall: list[int], aka: bool) -> list[dic
     for p, row in enumerate(stats["seats"]):
         hand = sorted(wall[13 * p : 13 * p + 13])
         win = stats["favour"]["win"][p] if stats["favour"] else None
-        rows.append(dict(row, name=names[p], hand=tiles_to_string(hand, aka), favour=win))
+        rows.append(dict(row, name=names[p], hand=tiles_to_string(hand, aka), hand_ids=hand,
+                         favour=win))  # fmt: skip
     return rows
 
 

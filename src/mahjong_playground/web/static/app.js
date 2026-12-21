@@ -696,7 +696,7 @@ function typingIn(el) {
 }
 
 function onKey(e) {
-  if (!view || view.mode !== "play" || $("#results-view") && !$("#results-view").hidden) return;
+  if (!view || view.mode !== "play" || !$("#results-view").hidden || !$("#analyze-view").hidden) return;
   if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target)) return;
   const tiles = [...document.querySelectorAll('.layer[data-pos="0"] button.tile.legal')];
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -822,9 +822,11 @@ function newGame() {
 function showView(name) {
   for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-pressed", String(b.dataset.view === name));
   $("#results-view").hidden = name !== "results";
+  $("#analyze-view").hidden = name !== "analyze";
   if (name === "results") Results.show();
+  if (name === "analyze") Analyze.show();
   localStorage.setItem("mjp.view", name);
-  history.replaceState(null, "", name === "results" ? "#results" : "#");
+  history.replaceState(null, "", name === "play" ? "#" : "#" + name);
 }
 
 async function init() {
@@ -836,7 +838,8 @@ async function init() {
   for (const b of BOTS) BOT_BY_NAME[b.name] = b;
   buildForm();
   for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => showView(b.dataset.view));
-  if (location.hash === "#results" || localStorage.getItem("mjp.view") === "results") showView("results");
+  const saved = location.hash.slice(1) || localStorage.getItem("mjp.view");
+  if (saved === "results" || saved === "analyze") showView(saved);
   $("#start").addEventListener("click", newGame);
   $("#random-seed").addEventListener("click", () => { formDirty = true; $("#seed").value = Math.floor(Math.random() * 1e9); });
   $("#seed").addEventListener("input", () => { formDirty = true; });
@@ -911,7 +914,7 @@ async function init() {
   });
   document.addEventListener("keydown", onKey);
   document.addEventListener("keydown", (e) => {
-    if (view && view.mode === "replay" && e.target.tagName !== "INPUT") {
+    if (view && view.mode === "replay" && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) && $("#analyze-view").hidden && $("#results-view").hidden) {
       if (e.key === "ArrowRight") post("/api/replay/seek", { index: view.index + 1 });
       if (e.key === "ArrowLeft") post("/api/replay/seek", { index: view.index - 1 });
     }
