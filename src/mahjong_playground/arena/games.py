@@ -55,8 +55,11 @@ class Games:
                 if i < 0:
                     continue
                 k = line[i + 8 : line.find('"', i + 8)]
-                if k in seen or (suffix and not k.endswith(suffix)) or (keys is not None
-                                                                       and k not in keys):
+                if (
+                    k in seen
+                    or (suffix and not k.endswith(suffix))
+                    or (keys is not None and k not in keys)
+                ):
                     continue  # fmt: skip
                 try:
                     rec = json.loads(line)
