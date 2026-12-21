@@ -40,6 +40,7 @@ def summarize(records: list[dict], bots: list[str], bootstrap: int = 100) -> dic
             "ranks": [round(k / n, 3) for k in a["ranks"]],
             "avg_points": round(a["points"] / n, 2),
             "win_rate": round(a["wins"] / rounds, 4),
+            "tsumo_rate": round(a["tsumo"] / rounds, 4),
             "deal_in_rate": round(a["deal_ins"] / rounds, 4),
             "riichi_rate": round(a["riichi"] / rounds, 4),
             "call_rate": round(a["called_rounds"] / rounds, 4),
