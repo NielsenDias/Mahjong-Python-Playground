@@ -11,7 +11,7 @@
   --muted: #6b645a;
   --serif: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --table: min(100vh - 24px, 100vw - 360px);
+  --table: min(100vh - 64px, 100vw - 360px);
   --t: calc(var(--table) / 23);      /* tile width in the own hand */
   --ts: calc(var(--table) / 30);     /* tile width elsewhere */
 }
@@ -23,7 +23,7 @@ body { font: 15px/1.45 var(--sans); color: var(--ink); background: var(--rim); }
 #app { display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
 
 /* --- table --------------------------------------------------------------- */
-#table-wrap { position: relative; display: grid; place-items: center; overflow: hidden; }
+#table-wrap { position: relative; display: grid; place-items: center; overflow: hidden; padding-top: 40px; } /* room for the tab bar (#116) */
 #table {
   position: relative; width: var(--table); height: var(--table);
   background: radial-gradient(circle at 50% 45%, var(--felt) 0%, var(--felt-deep) 78%);
@@ -319,3 +319,9 @@ table.h2h th.col span { display: inline-block; writing-mode: vertical-rl; transf
   content: ""; position: absolute; inset: 16% 21% 15% 21%; border-radius: 6%;
   border: max(1.5px, calc(var(--w) * .07)) double #2f5fa6; pointer-events: none;
 }
+
+/* bot speed slider ends (#116) */
+.speed-end { font-size: 12px; color: var(--muted); }
+#speed-ms { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 4.5em; }
+#seats .row { flex-wrap: nowrap; }
+#seats .row select { flex: 1; min-width: 0; }

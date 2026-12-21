@@ -94,6 +94,7 @@ function render() {
   renderOdds();
   requestOdds();
   soundCues(prevView, v);
+  if (v.mode === "play" && v.over && prevView && !prevView.over) $("#new-game").open = true;
   prevView = v;
   schedule();
 }
@@ -612,6 +613,7 @@ function newGame() {
   if (hands.some(Boolean) || draws || dora) cfg.scenario = { hands, draws, dora };
   autoplay = false;
   formDirty = false;
+  $("#new-game").open = false; // keep the table and Last moves in view during play (#116)
   post("/api/new", cfg);
 }
 
@@ -640,6 +642,12 @@ async function init() {
   $("#step").addEventListener("click", () => { autoplay = false; stepBot(); });
   $("#auto").addEventListener("click", () => { autoplay = !autoplay; render(); });
   $("#speed").addEventListener("change", () => render());
+  const speedLabel = () => {
+    const ms = Number($("#speed").max) - Number($("#speed").value);
+    $("#speed-ms").textContent = ms ? `${ms} ms/move` : "instant";
+  };
+  $("#speed").addEventListener("input", speedLabel);
+  speedLabel();
   $("#mute").checked = Sound.muted;
   $("#volume").value = Sound.volume;
   $("#mute").addEventListener("change", (e) => Sound.setMuted(e.target.checked));

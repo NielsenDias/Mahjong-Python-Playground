@@ -86,7 +86,10 @@
       </div>
       <div class="row">
         <label for="speed">Bot speed</label>
-        <input type="range" id="speed" min="0" max="1200" step="50" value="450">
+        <span class="speed-end" aria-hidden="true">slow</span>
+        <input type="range" id="speed" min="0" max="1200" step="50" value="450" aria-describedby="speed-ms">
+        <span class="speed-end" aria-hidden="true">fast</span>
+        <span id="speed-ms"></span>
       </div>
       <div class="row" id="sound-controls">
         <label class="check"><input type="checkbox" id="mute"> Mute</label>
