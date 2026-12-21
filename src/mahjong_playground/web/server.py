@@ -14,6 +14,7 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from ..actions import (
     CHI_HIGH,
@@ -25,7 +26,8 @@ from ..actions import (
     action_name,
     mask_to_list,
 )
-from ..agents import Agent, HeuristicAgent, RandomAgent, RuleBasedAgent, chi_types
+from ..agents import Agent, HeuristicAgent, RuleBasedAgent, chi_types
+from ..arena import registry
 from ..config import DEFAULT_RULES
 from ..engine import (
     CALL,
@@ -44,6 +46,8 @@ from ..log import WIND_NAMES, GameLog, rules_from_dict
 from ..runner import Table
 from ..scoring import meld_types
 from ..testing import make_wall
+from .results import MODES, ResultsStore
+from .seats import NETWORK_PREFIXES, network_status, seat_catalog
 
 STATIC = Path(__file__).parent / "static"
 RED_IDS = (16, 52, 88)
@@ -59,16 +63,49 @@ class HumanAgent(Agent):
 
 
 def make_agent(kind: str, seed: int) -> Agent:
+    """A seat: ``human``, the explaining heuristic, any registry bot, ``ckpt:`` or
+    ``mortal:`` networks (and the legacy ``rule:`` presets)."""
     if kind == "human":
         return HumanAgent()
     if kind == "heuristic":
         return HeuristicAgent(explain=True)
-    if kind == "random":
-        return RandomAgent(seed)
     if kind.startswith("rule:"):  # rule:<calls>:<keep>:<tsumogiri 0/1>
         _, calls, keep, tg = (kind.split(":") + ["", "", ""])[:4]
         return RuleBasedAgent(calls or "never", keep or None, tg == "1", seed=seed)
-    raise ValueError(f"unknown seat kind {kind!r}")
+    if kind.startswith(NETWORK_PREFIXES):
+        ok, why = network_status(kind)
+        if not ok:
+            raise ValueError(f"{kind}: {why}")
+        try:  # a truncated or foreign file can fail in many ways (pickle, KeyError, ...)
+            return registry.make(kind, seed)
+        except Exception as e:
+            raise ValueError(f"{kind}: could not load ({type(e).__name__}: {e})") from None
+    try:
+        return registry.make(kind, seed)
+    except KeyError:
+        raise ValueError(f"unknown seat kind {kind!r}") from None
+    except (RuntimeError, OSError, ImportError) as e:
+        raise ValueError(f"{kind}: {e}") from None
+
+
+def normalise_info(info: dict | None) -> dict | None:
+    """A bot's ``last_info`` in one of the shapes the browser draws: the heuristic's
+    reasoning (``candidates``), a network's value + policy (``kind: policy``) or Mortal's
+    Q-values (``kind: q``, top 3)."""
+    if not info:
+        return None
+    if "policy" in info:
+        return {"kind": "policy", "value": info.get("value"),
+                "top": [{"action": int(a), "name": action_name(int(a)), "p": p}
+                        for a, p in info["policy"][:3]]}  # fmt: skip
+    if "q" in info:
+        top = sorted(info["q"], key=lambda aq: -aq[1])[:3]
+        return {"kind": "q",
+                "top": [{"action": a, "name": action_name(a), "q": q} for a, q in top]}  # fmt: skip
+    info = dict(info)
+    info["candidates"] = [dict(c, name=action_name(c["action"]))
+                          for c in info.get("candidates", [])]  # fmt: skip
+    return info
 
 
 # --- serialization of a state for the browser -------------------------------------------
@@ -258,13 +295,8 @@ class Session:
             agent = self.table.agents[p]
             if mask & (mask - 1):
                 a = agent.act(self.table.obs[p], mask)
-                if agent.last_info:
-                    info = dict(agent.last_info)
-                    for c in info.get("candidates", []):
-                        c["name"] = action_name(c["action"])
-                    agent.last_info = None
-                else:
-                    info = None
+                info = normalise_info(agent.last_info)
+                agent.last_info = None
             else:
                 a = mask.bit_length() - 1
                 info = None
@@ -388,8 +420,18 @@ class Session:
 
     # -- replay viewer
 
-    def load_replay(self, log: dict) -> None:
-        if isinstance(log, dict) and isinstance(log.get("log"), list):  # tenhou.net/6 record
+    def load_replay(self, log: dict | list) -> None:
+        """A playground log, a tenhou.net/6 record, or mjai (an event list, or
+        ``{"mjai": "<JSON lines>"}``)."""
+        if isinstance(log, dict) and isinstance(log.get("mjai"), str):
+            log = [json.loads(x) for x in log["mjai"].splitlines() if x.strip()]
+        if isinstance(log, list):
+            if not log or not all(isinstance(e, dict) for e in log):
+                raise ValueError("not an mjai log (expected a list of events)")
+            from ..importers.mjai import import_mjai
+
+            gl = import_mjai(log).log
+        elif isinstance(log, dict) and isinstance(log.get("log"), list):  # tenhou.net/6
             from ..importers import import_tenhou6
 
             gl = import_tenhou6(log).log
@@ -433,6 +475,41 @@ class Session:
 # --- HTTP ------------------------------------------------------------------------------
 
 SESSION: Session | None = None
+STORE: ResultsStore | None = None
+EXTRA_BOTS: list[str] = []
+
+
+LOG_FORMATS = ("playground", "tenhou6", "mjai")
+
+
+def export_log_as(log: GameLog, fmt: str):
+    """The game log as playground JSON, a tenhou.net/6 record or an mjai event list."""
+    if fmt == "tenhou6":
+        from ..exporters import export_tenhou6
+
+        return export_tenhou6(log)
+    if fmt == "mjai":
+        from ..mjai import export_log
+
+        return export_log(log)
+    return log.to_dict()
+
+
+def bots_view() -> dict:
+    return {"bots": seat_catalog(EXTRA_BOTS, STORE.bots() if STORE else [])}
+
+
+def eloworld_view(query: dict) -> dict:
+    if STORE is None or not STORE.available():
+        return {"available": False, "dir": STORE.path if STORE else None}
+    mode = (query.get("mode") or ["global"])[0]
+    names = [b for b in (query.get("bots") or [""])[0].split(",") if b]
+    v = STORE.view(names or STORE.bots(), mode)
+    v["available"] = True
+    v["modes"] = list(MODES)
+    return v
+
+
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css",
          ".svg": "image/svg+xml", ".md": "text/plain"}  # fmt: skip
 
@@ -470,9 +547,23 @@ class Handler(BaseHTTPRequestHandler):
             with s.odds_lock:  # computed outside the session lock: bots keep playing
                 self._json(s.odds_view(*got))
             return
+        if path == "/api/bots":
+            self._json(bots_view())
+            return
+        if path == "/api/eloworld":
+            try:
+                self._json(eloworld_view(parse_qs(urlsplit(self.path).query)))
+            except ValueError as e:
+                self._json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+            return
         if path == "/api/log":
+            fmt = (parse_qs(urlsplit(self.path).query).get("format") or ["playground"])[0]
+            if fmt not in LOG_FORMATS:
+                self._json({"error": f"format must be one of {LOG_FORMATS}"},
+                           HTTPStatus.BAD_REQUEST)  # fmt: skip
+                return
             with s.lock:
-                self._json(s.table.log.to_dict())
+                self._json(export_log_as(s.table.log, fmt))
             return
         if path == "/":
             path = "/index.html"
@@ -517,9 +608,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e) or type(e).__name__}, HTTPStatus.BAD_REQUEST)
 
 
-def serve(port: int = 8765, open_browser: bool = True, host: str = "127.0.0.1"):
-    global SESSION
+def serve(port: int = 8765, open_browser: bool = True, host: str = "127.0.0.1",
+          eloworld: str = "eloworld/full", extra_bots: list[str] | None = None):  # fmt: skip
+    global SESSION, STORE, EXTRA_BOTS
     SESSION = Session()
+    STORE = ResultsStore(eloworld)
+    EXTRA_BOTS = list(extra_bots or [])
     httpd = ThreadingHTTPServer((host, port), Handler)
     url = f"http://{host}:{httpd.server_address[1]}/"
     print(f"Mahjong playground GUI at {url}  (Ctrl+C to stop)")
@@ -533,8 +627,20 @@ def main(argv=None) -> None:
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument(
+        "--eloworld",
+        default="eloworld/full",
+        help="Elo World results folder (with games.jsonl) for the Results tab",
+    )
+    ap.add_argument(
+        "--bot",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="extra seat, e.g. ckpt:runs/bc1/best.pt or mortal:/path/model.pth",
+    )
     args = ap.parse_args(argv)
-    httpd = serve(args.port, not args.no_browser, args.host)
+    httpd = serve(args.port, not args.no_browser, args.host, args.eloworld, args.bot)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

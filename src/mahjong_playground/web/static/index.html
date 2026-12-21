@@ -7,6 +7,54 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<nav id="tabs" aria-label="Views">
+  <button type="button" data-view="play" aria-pressed="true">Play</button>
+  <button type="button" data-view="results" aria-pressed="false">Results</button>
+</nav>
+<section id="results-view" hidden aria-label="Elo World results">
+  <header class="rv-head">
+    <h1>Elo World results</h1>
+    <p id="rv-status" aria-live="polite"></p>
+  </header>
+  <div id="rv-body" hidden>
+    <aside class="rv-pick" aria-label="Bots to compare">
+      <div class="row">
+        <input id="rv-search" type="search" placeholder="Search bots" aria-label="Search bots">
+      </div>
+      <div class="row">
+        <button type="button" id="rv-top">Top 10</button>
+        <button type="button" id="rv-all">All</button>
+        <button type="button" id="rv-none">None</button>
+        <span id="rv-count" class="hint"></span>
+      </div>
+      <div id="rv-picker"></div>
+    </aside>
+    <main class="rv-main">
+      <div class="rv-controls">
+        <fieldset class="seg" aria-label="Which games">
+          <label><input type="radio" name="rv-mode" value="global"> Global</label>
+          <label><input type="radio" name="rv-mode" value="h2h"> Head-to-head</label>
+        </fieldset>
+        <details class="rv-cols-box">
+          <summary>Columns</summary>
+          <div id="rv-cols"></div>
+        </details>
+      </div>
+      <p class="hint">Global: each bot's standing in the whole field. Head-to-head: re-rated from only the games among the bots you picked.</p>
+      <div class="rv-scroll"><table id="rv-table"></table></div>
+      <section class="rv-card">
+        <div class="row"><h2 id="rv-chart-title">Elo</h2><label class="sr" for="rv-chart">Chart</label><select id="rv-chart"></select></div>
+        <svg id="rv-chart-svg" role="img" aria-label="Bar chart of the chosen stat"></svg>
+      </section>
+      <section class="rv-card">
+        <h2>Head-to-head</h2>
+        <p class="hint">Row bot's share of placements above the column bot (green: row wins more). Hover for counts.</p>
+        <div id="rv-grid" class="rv-scroll"></div>
+      </section>
+    </main>
+    <aside id="rv-detail" hidden aria-live="polite"></aside>
+  </div>
+</section>
 <main id="app">
   <section id="table-wrap" aria-label="Table">
     <div id="table">
@@ -39,6 +87,11 @@
       <div class="row">
         <label for="speed">Bot speed</label>
         <input type="range" id="speed" min="0" max="1200" step="50" value="450">
+      </div>
+      <div class="row" id="sound-controls">
+        <label class="check"><input type="checkbox" id="mute"> Mute</label>
+        <label for="volume">Volume</label>
+        <input type="range" id="volume" min="0" max="1" step="0.05" value="0.5">
       </div>
       <div class="row" id="watch-controls">
         <button id="step">Step</button>
@@ -82,9 +135,15 @@
     <section id="log-tools">
       <h2>Game log</h2>
       <div class="row">
+        <label class="sr" for="log-format">Log format</label>
+        <select id="log-format" title="Format for Download log">
+          <option value="playground">Playground JSON</option>
+          <option value="tenhou6">tenhou.net/6 (Mortal, NAGA, clients)</option>
+          <option value="mjai">mjai (.mjson)</option>
+        </select>
         <button id="download">Download log</button>
-        <label class="button" for="load" title="A playground log, or a tenhou.net/6 JSON record (Tenhou, Mahjong Soul, Riichi City exports)">Open log…</label>
-        <input type="file" id="load" accept=".json,application/json" hidden>
+        <label class="button" for="load" title="A playground log, a tenhou.net/6 JSON record (Tenhou, Mahjong Soul, Riichi City exports) or an mjai log">Open log…</label>
+        <input type="file" id="load" accept=".json,.mjson,.jsonl,application/json" hidden>
       </div>
       <div id="replay" hidden>
         <input type="range" id="replay-pos" min="0" value="0" aria-label="Replay position">
@@ -98,6 +157,9 @@
     </section>
   </aside>
 </main>
+<script src="/sound.js"></script>
+<script src="/scenario.js"></script>
+<script src="/results.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

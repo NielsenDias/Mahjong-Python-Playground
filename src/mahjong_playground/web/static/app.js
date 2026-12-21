@@ -6,13 +6,9 @@ FACES.push("Ton", "Nan", "Shaa", "Pei", "Haku", "Hatsu", "Chun");
 const RED = new Set([16, 52, 88]);
 const KANJI = { E: "東", S: "南", W: "西", N: "北" };
 const WINDS = { E: "East", S: "South", W: "West", N: "North" };
-const SEAT_KINDS = [
-  ["human", "You"],
-  ["heuristic", "Heuristic bot"],
-  ["random", "Random bot"],
-  ["rule:both:honors:0", "Calls everything, keeps honors"],
-  ["rule:never::1", "Tsumogiri bot"],
-];
+let BOTS = [];           // seat catalog from /api/bots
+const BOT_BY_NAME = {};
+const botLabel = (name) => (BOT_BY_NAME[name] ? BOT_BY_NAME[name].label : name);
 const KIND_NAMES = ["chi", "pon", "open kan", "closed kan", "added kan"];
 
 const $ = (s) => document.querySelector(s);
@@ -24,6 +20,7 @@ let formDirty = false;
 let odds = null;
 let oddsKey = null;
 let oddsBusy = false;
+let prevView = null;
 
 // --- tiles -------------------------------------------------------------------------
 
@@ -95,6 +92,8 @@ function render() {
   renderResult(v);
   renderOdds();
   requestOdds();
+  soundCues(prevView, v);
+  prevView = v;
   schedule();
 }
 
@@ -105,7 +104,7 @@ function renderSeat(layer, s, p, pos, legal, v) {
 
   const name = document.createElement("div");
   name.className = "seat-name";
-  name.textContent = v.mode === "replay" ? (v.agents[p] || "") : v.names[p];
+  name.textContent = botLabel(v.mode === "replay" ? (v.agents[p] || "") : v.names[p]);
   layer.appendChild(name);
 
   const row = document.createElement("div");
@@ -233,7 +232,12 @@ function renderSide(v) {
   $("#watch-controls").hidden = humans.length > 0;
   $("#auto").setAttribute("aria-pressed", String(autoplay));
   $("#reveal").checked = !!v.reveal;
-  if (!replay && !formDirty) v.kinds.forEach((k, p) => { $(`#seat-${p}`).value = k; });
+  if (!replay && !formDirty) {
+    v.kinds.forEach((k, p) => {
+      const sel = $(`#seat-${p}`);
+      if (sel.value !== k) { seatOptions(sel, k); describeSeat(p); }
+    });
+  }
   if (!replay && !formDirty) $("#seed").value = v.seed;
 
   // last moves + bot reasoning
@@ -244,17 +248,30 @@ function renderSide(v) {
       if (!m) return;
       const div = document.createElement("div");
       div.className = "move";
-      div.innerHTML = `<b>Seat ${p}</b> (${v.names[p]}): ${m.name}`;
-      if (m.info && m.info.candidates) {
-        const sh = m.info.shanten;
-        div.insertAdjacentHTML("beforeend", ` <span class="hint">shanten ${sh}${m.info.defending ? ", folding" : ""}</span>`);
+      div.innerHTML = `<b>Seat ${p}</b> (${escapeHtml(botLabel(v.names[p]))}): ${m.name}`;
+      const info = m.info;
+      if (info && info.candidates) {
+        const sh = info.shanten;
+        div.insertAdjacentHTML("beforeend", ` <span class="hint">shanten ${sh}${info.defending ? ", folding" : ""}</span>`);
         const ol = document.createElement("ol");
-        for (const c of m.info.candidates.slice(0, 4)) {
+        for (const c of info.candidates.slice(0, 4)) {
           const li = document.createElement("li");
           li.textContent = c.name + (c.ukeire !== undefined ? `, ${c.ukeire} improving tiles` : "");
           ol.appendChild(li);
         }
         div.appendChild(ol);
+      } else if (info && (info.kind === "policy" || info.kind === "q")) {
+        if (info.kind === "policy" && info.value !== null && info.value !== undefined) {
+          div.insertAdjacentHTML("beforeend", ` <span class="hint">value ${info.value > 0 ? "+" : ""}${Number(info.value).toFixed(2)}</span>`);
+        }
+        const ol = document.createElement("ol");
+        for (const c of info.top) {
+          const li = document.createElement("li");
+          li.textContent = info.kind === "policy" ? `${c.name}, ${(100 * c.p).toFixed(0)}%` : `${c.name}, Q ${Number(c.q).toFixed(2)}`;
+          ol.appendChild(li);
+        }
+        div.appendChild(ol);
+        if (info.kind === "q") div.insertAdjacentHTML("beforeend", '<span class="hint">Q: Mortal\'s expected result for each move (a score, not a probability)</span>');
       }
       last.appendChild(div);
     });
@@ -460,6 +477,43 @@ function renderOdds() {
     "“Wall favours” replays this hand on its real wall with slightly random play.";
 }
 
+// --- sounds (#70) ------------------------------------------------------------------
+
+function actionSound(name) {
+  const w = (name || "").split(" ")[0];
+  if (w === "discard") return "discard";
+  if (w === "riichi") return "riichi";
+  if (["chi", "pon", "kan", "daiminkan"].includes(w)) return "call";
+  return null;
+}
+
+// Pick sounds by comparing successive views; jumps (replay seeks, new games) stay silent.
+function soundCues(prev, v) {
+  if (!prev || prev === v || prev.mode !== v.mode || prev.seed !== v.seed) return;
+  const fast = v.mode === "play" && Number($("#speed").max) - Number($("#speed").value) < 150;
+  let step;
+  let name = null;
+  let end = null;
+  if (v.mode === "replay") {
+    step = v.index === prev.index + 1;
+    name = v.last_action && v.last_action.name;
+    end = v.round_end && v.round_end.kind;
+  } else {
+    step = v.n_actions === prev.n_actions + 1;
+    for (let p = 0; p < 4; p++) {
+      if (JSON.stringify(v.last[p]) !== JSON.stringify(prev.last[p])) name = v.last[p] && v.last[p].name;
+    }
+    end = v.round_end && v.round_end.result.kind;
+    if (!prev.waiting.length && v.waiting.length && !v.round_end) Sound.play("yourTurn");
+  }
+  if (!step) return;
+  if (end && !(prev.round_end)) Sound.play(end === "tsumo" || end === "ron" ? "win" : "roundEnd");
+  else {
+    const snd = actionSound(name);
+    if (snd) Sound.play(snd, fast);
+  }
+}
+
 // --- bot pacing --------------------------------------------------------------------
 
 function schedule() {
@@ -480,6 +534,43 @@ async function stepBot() {
 
 // --- controls ----------------------------------------------------------------------
 
+function escapeHtml(x) {
+  return String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function seatOptions(sel, current) {
+  sel.replaceChildren(new Option("You", "human"));
+  const groups = new Map();
+  for (const b of BOTS) {
+    if (!groups.has(b.group)) groups.set(b.group, []);
+    groups.get(b.group).push(b);
+  }
+  for (const [g, list] of groups) {
+    const og = document.createElement("optgroup");
+    og.label = g;
+    for (const b of list) {
+      const o = new Option(b.label, b.name);
+      o.title = b.available ? b.desc : b.reason;
+      o.disabled = !b.available;
+      og.appendChild(o);
+    }
+    sel.appendChild(og);
+  }
+  if (current && ![...sel.options].some((o) => o.value === current)) sel.add(new Option(current, current));
+  sel.value = current;
+}
+
+function describeSeat(p) {
+  const kind = $(`#seat-${p}`).value;
+  const box = $(`#seat-desc-${p}`);
+  const b = BOT_BY_NAME[kind];
+  box.hidden = kind === "human" || !b;
+  if (box.hidden) return;
+  box.querySelector("summary").textContent = `How ${b.label} plays`;
+  box.querySelector("div").innerHTML = `<p><b>${escapeHtml(b.desc)}</b></p>` +
+    (b.long || "").split("\n\n").map((para) => `<p>${escapeHtml(para)}</p>`).join("");
+}
+
 function buildForm() {
   const seats = $("#seats");
   const defaults = ["human", "heuristic", "heuristic", "heuristic"];
@@ -490,15 +581,22 @@ function buildForm() {
     row.innerHTML = `<label for="${id}">Seat ${p}</label>`;
     const sel = document.createElement("select");
     sel.id = id;
-    for (const [val, label] of SEAT_KINDS) sel.add(new Option(label, val, false, val === defaults[p]));
-    sel.addEventListener("change", () => { formDirty = true; });
+    seatOptions(sel, defaults[p]);
+    sel.addEventListener("change", () => { formDirty = true; describeSeat(p); });
     row.appendChild(sel);
     seats.appendChild(row);
+    const d = document.createElement("details");
+    d.id = `seat-desc-${p}`;
+    d.className = "seat-desc";
+    d.innerHTML = "<summary></summary><div></div>";
+    seats.appendChild(d);
+    describeSeat(p);
   }
   const hands = $("#scenario-hands");
   for (let p = 0; p < 4; p++) {
     hands.insertAdjacentHTML("beforeend", `<label>Seat ${p} hand <input id="sc-${p}" placeholder="up to 13 tiles"></label>`);
   }
+  Scenario.attach();
 }
 
 function newGame() {
@@ -516,8 +614,24 @@ function newGame() {
   post("/api/new", cfg);
 }
 
-function init() {
+function showView(name) {
+  for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-pressed", String(b.dataset.view === name));
+  $("#results-view").hidden = name !== "results";
+  if (name === "results") Results.show();
+  localStorage.setItem("mjp.view", name);
+  history.replaceState(null, "", name === "results" ? "#results" : "#");
+}
+
+async function init() {
+  try {
+    BOTS = (await api("/api/bots")).bots;
+  } catch (_e) {
+    BOTS = [];
+  }
+  for (const b of BOTS) BOT_BY_NAME[b.name] = b;
   buildForm();
+  for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => showView(b.dataset.view));
+  if (location.hash === "#results" || localStorage.getItem("mjp.view") === "results") showView("results");
   $("#start").addEventListener("click", newGame);
   $("#random-seed").addEventListener("click", () => { formDirty = true; $("#seed").value = Math.floor(Math.random() * 1e9); });
   $("#seed").addEventListener("input", () => { formDirty = true; });
@@ -525,20 +639,46 @@ function init() {
   $("#step").addEventListener("click", () => { autoplay = false; stepBot(); });
   $("#auto").addEventListener("click", () => { autoplay = !autoplay; render(); });
   $("#speed").addEventListener("change", () => render());
+  $("#mute").checked = Sound.muted;
+  $("#volume").value = Sound.volume;
+  $("#mute").addEventListener("change", (e) => Sound.setMuted(e.target.checked));
+  $("#volume").addEventListener("input", (e) => Sound.setVolume(e.target.value));
   $("#download").addEventListener("click", async () => {
-    const log = await api("/api/log");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(log)], { type: "application/json" }));
-    a.download = `mahjong-seed${log.seed}.json`;
-    a.click();
+    const fmt = $("#log-format").value;
+    try {
+      const log = await api(`/api/log?format=${fmt}`);
+      const seed = view && view.seed !== undefined ? view.seed : "game";
+      let body = JSON.stringify(log);
+      let name = fmt === "tenhou6" ? `mahjong-seed${seed}.tenhou6.json` : `mahjong-seed${seed}.json`;
+      let type = "application/json";
+      if (fmt === "mjai") {
+        body = log.map((e) => JSON.stringify(e)).join("\n") + "\n";
+        name = `mahjong-seed${seed}.mjson`;
+        type = "application/x-ndjson";
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([body], { type }));
+      a.download = name;
+      a.click();
+    } catch (err) {
+      $("#status").textContent = "Could not export the log: " + err.message;
+    }
   });
   $("#load").addEventListener("change", async (e) => {
     const f = e.target.files[0];
     if (!f) return;
+    const text = await f.text();
+    let payload;
     try {
-      await post("/api/replay/load", JSON.parse(await f.text()));
+      payload = JSON.parse(text);
+    } catch (_err) {
+      payload = { mjai: text };  // JSON lines: an mjai log
+    }
+    try {
+      view = await api("/api/replay/load", payload);
+      render();
     } catch (err) {
-      $("#status").textContent = "Could not open that file (expects a playground log or tenhou.net/6 JSON): " + err.message;
+      $("#status").textContent = "Could not open that file (expects a playground log, tenhou.net/6 JSON or an mjai log): " + err.message;
     }
     e.target.value = "";
   });

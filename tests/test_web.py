@@ -117,3 +117,238 @@ def test_session_wall_stats_when_revealed():
     assert [r["seat"] for r in ws] == [0, 1, 2, 3]
     s.reveal = False
     assert "wall_stats" not in s.view()
+
+
+# --- seats: every bot and network (#83) ------------------------------------------------
+
+from mahjong_playground.arena import BOTS  # noqa: E402
+from mahjong_playground.web import seats  # noqa: E402
+
+
+def test_catalog_has_every_registry_bot():
+    cat = seats.seat_catalog([], [])
+    names = {e["name"] for e in cat}
+    assert set(BOTS) <= names
+    for e in cat:
+        assert e["label"] and e["group"] and e["desc"]
+    groups = {e["group"] for e in cat}
+    assert {"Tier 1", "Tier 2", "Tier 3", "Tier 4"} <= groups
+
+
+def test_network_labels():
+    assert seats.network_label("mortal:/x/mortal_582500.pth") == "Mortal v4 (582k)"
+    assert seats.network_label("mortal:/x/mortal3.pth") == "Mortal v3"
+    assert seats.network_label("mortal:/x/other.pth") == "Mortal (other)"
+    assert seats.network_label("ckpt:runs/bc1/best.pt") == "Network bc1/best.pt"
+
+
+def test_networks_deduplicated_and_described(tmp_path):
+    ck = tmp_path / "run" / "best.pt"
+    ck.parent.mkdir()
+    ck.write_bytes(b"x")
+    name = f"ckpt:{ck}"
+    cat = seats.seat_catalog([name], [name, "random"])
+    nets = [e for e in cat if e["group"] == "Networks"]
+    assert [e["name"] for e in nets] == [name]
+    assert str(ck) in nets[0]["long"]
+
+
+def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
+    pytest.importorskip("torch")  # without torch the reason is "needs torch" instead
+    w = tmp_path / "mortal3.pth"
+    w.write_bytes(b"x")
+    monkeypatch.delenv("MORTAL_DIR", raising=False)
+    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], []) if e["group"] == "Networks"]
+    assert e["available"] is False and "MORTAL_DIR" in e["reason"]
+
+
+def test_missing_network_file_unavailable():
+    (e,) = [e for e in seats.seat_catalog(["ckpt:/nope/best.pt"], []) if e["group"] == "Networks"]
+    assert e["available"] is False and "not found" in e["reason"]
+
+
+def test_new_with_registry_bots_plays():
+    s = Session()
+    s.new({"seed": 4, "seats": ["riichi-book-one", "tanyao-only", "coward", "random"]})
+    assert [a.name for a in s.table.agents] == ["riichi-book-one", "tanyao-only", "coward",
+                                                "random"]  # fmt: skip
+    play_out(s)
+    assert s.game.over
+
+
+@pytest.mark.parametrize("content", [b"not a checkpoint", b""])
+def test_corrupt_checkpoint_is_400_reason(tmp_path, content):
+    pytest.importorskip("torch")
+    bad = tmp_path / "bad.pt"
+    bad.write_bytes(content)
+    with pytest.raises(ValueError) as e:
+        server.make_agent(f"ckpt:{bad}", 0)
+    assert "could not load" in str(e.value) and "unknown seat kind" not in str(e.value)
+
+
+def test_wrong_format_checkpoint_is_not_unknown_kind(tmp_path):
+    torch = pytest.importorskip("torch")
+    bad = tmp_path / "dict.pt"
+    torch.save({"something": 1}, bad)
+    with pytest.raises(ValueError) as e:
+        server.make_agent(f"ckpt:{bad}", 0)
+    assert "could not load" in str(e.value)
+
+
+def test_new_with_bad_seat_keeps_game(monkeypatch):
+    monkeypatch.delenv("MORTAL_DIR", raising=False)
+    s = Session()
+    before = s.game
+    with pytest.raises(ValueError):
+        s.new({"seats": ["human", "mortal:/nope.pth", "random", "random"]})
+    with pytest.raises(ValueError):
+        s.new({"seats": ["human", "no-such-bot", "random", "random"]})
+    assert s.game is before
+
+
+def test_http_bots_and_eloworld(tmp_path):
+    from mahjong_playground.arena import pair_jobs, run
+
+    d = tmp_path / "ew"
+    d.mkdir()
+    run(pair_jobs(["random", "tsumogiri"], range(1)), server.DEFAULT_RULES, 1,
+        str(d / "games.jsonl"))  # fmt: skip
+    for folder, available in ((d, True), (tmp_path / "missing", False)):
+        httpd = server.serve(port=0, open_browser=False, eloworld=str(folder), extra_bots=[])
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        try:
+            bots = json.load(urllib.request.urlopen(base + "/api/bots"))["bots"]
+            assert set(BOTS) <= {b["name"] for b in bots}
+            ew = json.load(urllib.request.urlopen(base + "/api/eloworld?mode=global"))
+            assert ew["available"] is available
+            if available:
+                assert {r["bot"] for r in ew["rows"]} == {"random", "tsumogiri"}
+                h = json.load(urllib.request.urlopen(base + "/api/eloworld?mode=h2h&bots=random"))
+                assert h["bots"] == ["random"]
+                with pytest.raises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(base + "/api/eloworld?bots=nobody")
+                assert e.value.code == 400
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+
+def test_step_bot_normalises_policy_and_q_info():
+    from mahjong_playground.actions import action_name
+    from mahjong_playground.web.server import normalise_info
+
+    pol = normalise_info({"value": 0.2, "policy": [[3, 0.5], [80, 0.3]]})
+    assert pol == {"kind": "policy", "value": 0.2,
+                   "top": [{"action": 3, "name": action_name(3), "p": 0.5},
+                           {"action": 80, "name": action_name(80), "p": 0.3}]}  # fmt: skip
+    q = normalise_info({"q": [(3, 0.1), (7, 0.9), (80, 0.5), (9, -1.0)]})
+    assert q["kind"] == "q" and [t["action"] for t in q["top"]] == [7, 80, 3]
+    assert q["top"][0] == {"action": 7, "name": action_name(7), "q": 0.9}
+    heur = {"shanten": 1, "defending": False, "candidates": [{"action": 4}]}
+    assert normalise_info(heur)["candidates"][0]["name"] == action_name(4)
+    assert normalise_info(None) is None
+
+
+def test_session_shows_policy_info_for_a_policy_seat(monkeypatch):
+    s = Session()
+    s.new({"seed": 6, "seats": ["random"] * 4})
+
+    class Stub(server.Agent):
+        name = "stub"
+
+        def act(self, obs, mask):
+            a = next(x for x in range(81) if mask >> x & 1)
+            self.last_info = {"value": 0.1, "policy": [[a, 0.9]]}
+            return a
+
+    for p in range(4):
+        stub = Stub()
+        stub.reset(p, s.game.rules)
+        s.table.agents[p] = stub
+    infos = []
+    for _ in range(200):
+        if not s.step_bot():
+            break
+        infos += [m["info"] for m in s.last if m and m.get("info")]
+    assert infos and all(i["kind"] == "policy" for i in infos)
+
+
+# --- log downloads in three formats, mjai open (#71, #72) ---------------------------------
+
+
+def _get(base, path):
+    return urllib.request.urlopen(base + path)
+
+
+def test_log_formats_download():
+    httpd = server.serve(port=0, open_browser=False)
+    s = server.SESSION
+    s.new({"seed": 5, "seats": ["heuristic"] * 4})
+    while len(s.game.history) < 2:  # two finished rounds, the third under way
+        if s.round_end:
+            s.round_end = None
+        s.step_bot()
+    for _ in range(5):
+        s.step_bot()
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        pg = json.load(_get(base, "/api/log"))
+        assert pg["actions"] == json.load(_get(base, "/api/log?format=playground"))["actions"]
+        t6 = json.load(_get(base, "/api/log?format=tenhou6"))
+        assert len(t6["log"]) == len(s.game.history) == 2
+        mj = json.load(_get(base, "/api/log?format=mjai"))
+        assert mj[0]["type"] == "start_game"
+        with pytest.raises(urllib.error.HTTPError) as e:
+            _get(base, "/api/log?format=pdf")
+        assert e.value.code == 400
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_replay_loads_mjai_list_and_text():
+    from mahjong_playground.mjai import export_log
+
+    g, log = play_game([HeuristicAgent() for _ in range(4)], seed=6)
+    events = export_log(log)
+    text = "\n".join(json.dumps(e) for e in events)
+    for payload in (events, {"mjai": text}):
+        s = Session()
+        s.load_replay(payload)
+        s.seek(10**6)
+        v = s.view()
+        assert v["mode"] == "replay" and v["length"] > 0
+        gl = s.replay["log"]
+        g2 = gl.new_game()
+        for x in gl.actions:
+            g2.step(x >> 7, x & 127)
+        assert g2.scores == g.scores
+
+
+def test_replay_rejects_garbage():
+    s = Session()
+    with pytest.raises(ValueError):
+        s.load_replay({"mjai": "not json"})
+    with pytest.raises((ValueError, KeyError, TypeError)):
+        s.load_replay([1, 2, 3])
+
+
+def test_static_files_served():
+    httpd = server.serve(port=0, open_browser=False)
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        html = urllib.request.urlopen(base + "/").read().decode()
+        for name in ("results.js", "sound.js", "scenario.js", "app.js"):
+            assert f'src="/{name}"' in html
+            r = urllib.request.urlopen(f"{base}/{name}")
+            assert r.status == 200 and "javascript" in r.headers["Content-Type"]
+        assert 'id="results-view"' in html and 'data-view="results"' in html
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
