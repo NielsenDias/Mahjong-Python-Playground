@@ -253,3 +253,65 @@ def test_session_shows_policy_info_for_a_policy_seat(monkeypatch):
             break
         infos += [m["info"] for m in s.last if m and m.get("info")]
     assert infos and all(i["kind"] == "policy" for i in infos)
+
+
+# --- log downloads in three formats, mjai open (#71, #72) ---------------------------------
+
+
+def _get(base, path):
+    return urllib.request.urlopen(base + path)
+
+
+def test_log_formats_download():
+    httpd = server.serve(port=0, open_browser=False)
+    s = server.SESSION
+    s.new({"seed": 5, "seats": ["heuristic"] * 4})
+    while len(s.game.history) < 2:  # two finished rounds, the third under way
+        if s.round_end:
+            s.round_end = None
+        s.step_bot()
+    for _ in range(5):
+        s.step_bot()
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        pg = json.load(_get(base, "/api/log"))
+        assert pg["actions"] == json.load(_get(base, "/api/log?format=playground"))["actions"]
+        t6 = json.load(_get(base, "/api/log?format=tenhou6"))
+        assert len(t6["log"]) == len(s.game.history) == 2
+        mj = json.load(_get(base, "/api/log?format=mjai"))
+        assert mj[0]["type"] == "start_game"
+        with pytest.raises(urllib.error.HTTPError) as e:
+            _get(base, "/api/log?format=pdf")
+        assert e.value.code == 400
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_replay_loads_mjai_list_and_text():
+    from mahjong_playground.mjai import export_log
+
+    g, log = play_game([HeuristicAgent() for _ in range(4)], seed=6)
+    events = export_log(log)
+    text = "\n".join(json.dumps(e) for e in events)
+    for payload in (events, {"mjai": text}):
+        s = Session()
+        s.load_replay(payload)
+        s.seek(10**6)
+        v = s.view()
+        assert v["mode"] == "replay" and v["length"] > 0
+        gl = s.replay["log"]
+        g2 = gl.new_game()
+        for x in gl.actions:
+            g2.step(x >> 7, x & 127)
+        assert g2.scores == g.scores
+
+
+def test_replay_rejects_garbage():
+    s = Session()
+    with pytest.raises(ValueError):
+        s.load_replay({"mjai": "not json"})
+    with pytest.raises((ValueError, KeyError, TypeError)):
+        s.load_replay([1, 2, 3])

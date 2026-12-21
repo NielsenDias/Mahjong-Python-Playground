@@ -416,8 +416,18 @@ class Session:
 
     # -- replay viewer
 
-    def load_replay(self, log: dict) -> None:
-        if isinstance(log, dict) and isinstance(log.get("log"), list):  # tenhou.net/6 record
+    def load_replay(self, log: dict | list) -> None:
+        """A playground log, a tenhou.net/6 record, or mjai (an event list, or
+        ``{"mjai": "<JSON lines>"}``)."""
+        if isinstance(log, dict) and isinstance(log.get("mjai"), str):
+            log = [json.loads(x) for x in log["mjai"].splitlines() if x.strip()]
+        if isinstance(log, list):
+            if not log or not all(isinstance(e, dict) for e in log):
+                raise ValueError("not an mjai log (expected a list of events)")
+            from ..importers.mjai import import_mjai
+
+            gl = import_mjai(log).log
+        elif isinstance(log, dict) and isinstance(log.get("log"), list):  # tenhou.net/6
             from ..importers import import_tenhou6
 
             gl = import_tenhou6(log).log
@@ -463,6 +473,22 @@ class Session:
 SESSION: Session | None = None
 STORE: ResultsStore | None = None
 EXTRA_BOTS: list[str] = []
+
+
+LOG_FORMATS = ("playground", "tenhou6", "mjai")
+
+
+def export_log_as(log: GameLog, fmt: str):
+    """The game log as playground JSON, a tenhou.net/6 record or an mjai event list."""
+    if fmt == "tenhou6":
+        from ..exporters import export_tenhou6
+
+        return export_tenhou6(log)
+    if fmt == "mjai":
+        from ..mjai import export_log
+
+        return export_log(log)
+    return log.to_dict()
 
 
 def bots_view() -> dict:
@@ -527,8 +553,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
             return
         if path == "/api/log":
+            fmt = (parse_qs(urlsplit(self.path).query).get("format") or ["playground"])[0]
+            if fmt not in LOG_FORMATS:
+                self._json({"error": f"format must be one of {LOG_FORMATS}"},
+                           HTTPStatus.BAD_REQUEST)  # fmt: skip
+                return
             with s.lock:
-                self._json(s.table.log.to_dict())
+                self._json(export_log_as(s.table.log, fmt))
             return
         if path == "/":
             path = "/index.html"
