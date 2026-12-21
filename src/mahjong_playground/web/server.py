@@ -76,6 +76,10 @@ def make_agent(kind: str, seed: int) -> Agent:
         ok, why = network_status(kind)
         if not ok:
             raise ValueError(f"{kind}: {why}")
+        try:  # a truncated or foreign file can fail in many ways (pickle, KeyError, ...)
+            return registry.make(kind, seed)
+        except Exception as e:
+            raise ValueError(f"{kind}: could not load ({type(e).__name__}: {e})") from None
     try:
         return registry.make(kind, seed)
     except KeyError:

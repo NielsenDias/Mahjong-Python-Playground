@@ -175,6 +175,25 @@ def test_new_with_registry_bots_plays():
     assert s.game.over
 
 
+@pytest.mark.parametrize("content", [b"not a checkpoint", b""])
+def test_corrupt_checkpoint_is_400_reason(tmp_path, content):
+    pytest.importorskip("torch")
+    bad = tmp_path / "bad.pt"
+    bad.write_bytes(content)
+    with pytest.raises(ValueError) as e:
+        server.make_agent(f"ckpt:{bad}", 0)
+    assert "could not load" in str(e.value) and "unknown seat kind" not in str(e.value)
+
+
+def test_wrong_format_checkpoint_is_not_unknown_kind(tmp_path):
+    torch = pytest.importorskip("torch")
+    bad = tmp_path / "dict.pt"
+    torch.save({"something": 1}, bad)
+    with pytest.raises(ValueError) as e:
+        server.make_agent(f"ckpt:{bad}", 0)
+    assert "could not load" in str(e.value)
+
+
 def test_new_with_bad_seat_keeps_game(monkeypatch):
     monkeypatch.delenv("MORTAL_DIR", raising=False)
     s = Session()

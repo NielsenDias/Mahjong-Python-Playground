@@ -174,6 +174,7 @@ const Results = (() => {
   async function refresh() {
     $("#rv-count").textContent = `${picked.size} of ${all.length} bots`;
     if (!picked.size) {
+      seq++;  // drop any request still in flight
       data = null;
       $("#rv-status").textContent = "Pick at least one bot.";
       draw();
