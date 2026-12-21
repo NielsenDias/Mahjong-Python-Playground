@@ -24,7 +24,7 @@ Main pieces:
 | Training | `train/` | policy net, PPO (`mahjong-train`), league PPO (`mahjong-league`), behaviour cloning (`mahjong-bc`) |
 | Elo World | `arena/` | ~100 personality and plus bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
 | Interop | `importers/`, `exporters/`, `mjai.py`, `mjai_bots.py` | tenhou.net/6, Tenhou mjlog (complete walls from the shuffle seed) + mjai import and export, fetch by link/ID, Mortal as a bot |
-| Front ends | `web/` (GUI), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab, Analyze tab (wall favour of pasted walls and logs) |
+| Front ends | `web/` (GUI), `site/` (website), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab, Analyze tab (wall favour of pasted walls and logs); the same GUI on GitHub Pages in Pyodide |
 | Analytics | `stats.py`, `wall_analysis.py`, `favour.py` | rates per agent, wall fairness, favour of partly known walls |
 
 Paths above are under `src/mahjong_playground/` unless shown otherwise.
@@ -51,12 +51,14 @@ pip install ./cpp                       # rebuild the C++ core after editing cpp
 pytest -q tests/test_native.py tests/test_scorer.py   # Python <-> C++ parity
 python bench/bench_random_play.py --rounds 2000 --seed 0   # engine throughput
 mahjong-gui                             # web GUI at http://127.0.0.1:8765
+node --test site/web.test.mjs           # website transport tests (site/README.md builds the site)
 mahjong-eloworld --list                 # registered bots
 ```
 
-CI (`.github/workflows/ci.yml`): ruff; pytest + slow + bench smoke on Python 3.11–3.13;
+CI (`.github/workflows/ci.yml`): ruff; the website's JS tests; pytest + slow + bench smoke on Python 3.11–3.13;
 a native job that builds the C++ wheel, runs parity, slow parity, and `tests/test_train.py`
-with CPU torch.
+with CPU torch. `.github/workflows/pages.yml` builds the website (core wheel for Pyodide,
+Node smoke test) and publishes it to https://nielsendias.github.io/Mahjong-Python-Playground/ on every push to `main`.
 
 ## Invariants (do not break)
 

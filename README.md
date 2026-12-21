@@ -3,6 +3,10 @@
 A **fast 4-player Riichi mahjong engine** written for self-play and adversarial
 training of neural networks, and also playable by humans through a GUI.
 
+**Try it in your browser:** <https://nielsendias.github.io/Mahjong-Python-Playground/>. No install: you can play against the bots, see the win
+odds and wall favour, use the Analyze tab and browse the Elo World results
+([more](#website)).
+
 Speed is the main design constraint. Every engine change is benchmarked
 (`bench/`). The Python engine is the readable reference. A C++ core (`cpp/`, nanobind)
 reproduces it exactly, with parity tests on seeds, masks, results and observations, and
@@ -129,6 +133,23 @@ is a playground). The Wall panel likewise always lists each seat's starting shan
 dora and draws to tenpai on this wall; the wall's tiles need "Show all hands". Tile art:
 [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)
 (public domain).
+
+### Website
+
+<https://nielsendias.github.io/Mahjong-Python-Playground/> runs the same GUI entirely in the browser: Python through
+[Pyodide](https://pyodide.org) and the C++ core compiled to WebAssembly. Nothing runs on a
+server; the first visit downloads about 2 MB plus Pyodide (cached afterwards) and starts in
+a few seconds.
+
+| On the website | Only in the downloaded app |
+|---|---|
+| Playing against every Elo World bot, replays, custom hands, log export | network seats (Mortal, behaviour cloning and PPO checkpoints) |
+| Win odds and wall favour (split over up to 3 browser workers) | head-to-head Elo World tables, running tournaments |
+| Analyze tab: pasted walls and logs, Tenhou links (complete walls from the shuffle seed) | Riichi City by ID: the site shows a short guide for getting the log from CityLogs instead |
+| Elo World results from a snapshot (`site/data/eloworld.json`) | training, benchmarks, the C++ speed |
+
+The site is built and published by `.github/workflows/pages.yml` on every push to `main`;
+`site/README.md` explains how to build and test it locally.
 
 ### Agents and logs
 

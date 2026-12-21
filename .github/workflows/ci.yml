@@ -18,6 +18,17 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Website transport tests
+        run: node --test site/web.test.mjs
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10

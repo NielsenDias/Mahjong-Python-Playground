@@ -117,6 +117,19 @@ There are no threads in the browser: the CMake file skips `Threads` under Emscri
 a code path that needs threads without a single-threaded fallback, in C++ or in Python
 (`ThreadPoolExecutor` can't start threads in Pyodide either).
 
+## Refresh the website's Elo World results
+
+The website reads a snapshot, not `games.jsonl`. After a tournament:
+
+```bash
+python -m mahjong_playground.web.snapshot eloworld/full site/data/eloworld.json
+```
+
+Commit the JSON (about 200 KB). The next push to `main` republishes the site. Code that
+only works in the downloadable app checks `sys.platform == "emscripten"` and says so on the
+website (see `seats.network_status`, `fetch.CITYLOGS_GUIDE`, `results.H2H_WEB`). Keep every
+website path single-threaded.
+
 ## Import games or play Mortal
 
 - `mahjong-import record.json -o imported/` for tenhou.net/6 JSON; mjai logs via
