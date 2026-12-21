@@ -71,8 +71,9 @@ when the core is not installed.
 |---|---|
 | `model.py` | `NetConfig`, `PolicyNet` (residual 1-D conv over 34 tile columns, policy + value heads), `save_checkpoint` / `load_checkpoint` (`{"net", "state_dict", "meta"}`) |
 | `ppo.py` | `PPOConfig`, `Rollout`, `train()`; CLI `mahjong-train` (self-play or `--bots N` native heuristics, `--resume`) |
+| `league.py` | league PPO (#127): learner vs PFSP pool of frozen nets + own snapshots, KL anchor to the start checkpoint; CLI `mahjong-league` |
 | `bc.py` | behaviour cloning from mjai logs: `prepare` (replay games → compact `.npz`), `train` (policy = human move, value = return), `evaluate`; CLI `mahjong-bc` |
-| `agent.py` | `PolicyAgent`, `load_agent("PATH[?sample]")`: any checkpoint as an `Agent`; sets `last_info` (value, top-3 policy) |
+| `agent.py` | `PolicyAgent`, `load_agent("PATH[?sample][&rules=defense+riichi+placement]")`: any checkpoint as an `Agent`, optionally wrapped in `RuledAgent` (plus-bot rule overlays); sets `last_info` (value, top-3 policy) |
 
 BC and PPO checkpoints share the format, so `ckpt:runs/bc1/best.pt` works anywhere a
 bot name goes, and `mahjong-train --resume` can warm-start from a BC checkpoint.
@@ -83,7 +84,8 @@ bot name goes, and `mahjong-train --resume` can warm-start from a BC checkpoint.
 |---|---|
 | `registry.py` | `BOTS`, `@register(name, tier, desc)`, `make(name, seed)` (also `ckpt:PATH`, `mortal:PATH`), `resolve("all,tier2,heuristic")` |
 | `bots/base.py` | `SimpleBot` and helpers (`discard_options`, `dora_types`, `pond_counts`) |
-| `bots/tier1.py` … `tier4.py`, `book.py` | the bots: tier 1 no-brain, tier 2 shanten-based push/fold personalities, tier 3 single-yaku obsessions, tier 4 table politics / impressions, `book.py` textbook players (`riichi-book-one`) |
+| `bots/tier1.py` … `tier4.py`, `book.py` | the bots: tier 1 no-brain, tier 2 shanten-based push/fold personalities, tier 3 single-yaku obsessions, tier 4 table politics / impressions, `book.py` textbook players (`riichi-book-one`), `extra.py` more personalities across tiers 1-4 (#124), `plus.py` the rule mixins (`Kabe`, `Mawashi`, `Lookahead`, `Placement`, `kabe_danger`) and the `book-*` / `heuristic-*` variants (#125) |
+| `games.py` | `Games`: compact numpy table of results (`from_jsonl`, `from_records`, `only`); what ratings and reports compute from (#126) |
 | `blurbs.py` | 3-line strategy notes (idea / why it works / why not) for the profile PDF |
 | `descriptions.py` | `describe(name)`: long plain-language rules for every bot, shown in the GUI seat picker (tested to be ≥ 60 words each) |
 | `match.py` | duplicate jobs (`pair_jobs`: A B A B and B A B A per seed; `table_jobs`), `play_job`, multi-process `run()` with a `games.jsonl` cache keyed `seats#seed#rules_key` |
@@ -105,7 +107,7 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `importers/__main__.py` | CLI `mahjong-import` |
 | `exporters/tenhou6.py` | `export_tenhou6(log)`: `GameLog` → tenhou.net/6 JSON (completed rounds only); round-trips through `importers/tenhou6.py` |
 | `mjai.py` | `MjaiWriter`, `export_log`, `MjaiAgent` (seat any mjai bot: feeds visible events, maps reactions back to actions; `mortal_action` maps Mortal's 46 Q-value slots to our actions for `last_info`) |
-| `mjai_bots.py` | `MortalBackend`, `mortal_agent(weights)`; needs `MORTAL_DIR`, `MORTAL_THREADS` |
+| `mjai_bots.py` | `MortalBackend`, `mortal_agent(weights)`, `find_mortal_dir(weights)` (`MORTAL_DIR`, else `Mortal/mortal` beside the weights folder); `MORTAL_THREADS` |
 
 ## Front ends
 

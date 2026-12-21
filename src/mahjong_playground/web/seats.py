@@ -50,7 +50,13 @@ def network_label(name: str) -> str:
     if name.startswith("mortal:"):
         return MORTAL_LABELS.get(stem, f"Mortal ({stem})")
     parent = os.path.basename(os.path.dirname(os.path.abspath(path)))
-    return f"Network {parent}/{os.path.basename(path)}"
+    label = f"Network {parent}/{os.path.basename(path)}"
+    for part in name.partition("?")[2].split("&"):
+        if part.startswith("rules="):  # rule overlays (#125)
+            label += " + " + ", ".join(r for r in part[6:].split("+") if r)
+        elif part == "sample":
+            label += " (sampled)"
+    return label
 
 
 def network_description(name: str) -> str:
@@ -65,8 +71,9 @@ def network_status(name: str) -> tuple[bool, str]:
     if importlib.util.find_spec("torch") is None:
         return False, "needs torch (pip install -e '.[train]')"
     if name.startswith("mortal:"):
-        d = os.environ.get("MORTAL_DIR")
-        if not d or not os.path.isdir(d):
+        from ..mjai_bots import find_mortal_dir
+
+        if not find_mortal_dir(_path(name)):
             return False, "set MORTAL_DIR to Mortal's mortal/ directory (see scripts/gui.sh)"
     return True, ""
 

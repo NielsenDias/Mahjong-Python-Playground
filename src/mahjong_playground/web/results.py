@@ -7,9 +7,9 @@ rules) and answers two questions with the same code as ``mahjong-eloworld``:
 - ``h2h``: everything re-computed from the games whose four seats are all picked bots.
 """
 
-import json
 import os
 
+from ..arena.games import Games
 from ..arena.match import rules_key
 from ..arena.report import summarize
 from ..config import DEFAULT_RULES, RuleConfig
@@ -26,42 +26,35 @@ class ResultsStore:
         self.bootstrap = bootstrap
         self.h2h_bootstrap = h2h_bootstrap
         self._stamp: tuple | None = None
-        self._records: list[dict] = []
+        self._games: Games | None = None
         self._global: dict | None = None
 
     def _load(self) -> None:
         try:
             st = os.stat(self.file)
         except OSError:
-            self._stamp, self._records, self._global = None, [], None
+            self._stamp, self._games, self._global = None, None, None
             return
         stamp = (st.st_mtime_ns, st.st_size)
         if stamp == self._stamp:
             return
-        recs: dict[str, dict] = {}
-        with open(self.file) as f:
-            for line in f:
-                try:
-                    rec = json.loads(line)
-                except json.JSONDecodeError:
-                    continue  # blank or torn line (a tournament may still be writing)
-                k = rec.get("key", "")
-                if k.endswith(self.suffix):
-                    recs[k] = rec
-        self._records = list(recs.values())
+        # compact table (#126); torn lines are skipped (a tournament may still be writing)
+        self._games = Games.from_jsonl(self.file, suffix=self.suffix)
         self._global = None
         self._stamp = stamp
 
     def _global_summary(self) -> dict:
         self._load()
+        if self._games is None:  # the cache vanished after available() was checked
+            raise ValueError("no Elo World results")
         if self._global is None:
-            bots = sorted({b for r in self._records for b in r["seats"]})
-            self._global = summarize(self._records, bots, bootstrap=self.bootstrap)
+            bots = sorted(self._games.names)
+            self._global = summarize(self._games, bots, bootstrap=self.bootstrap)
         return self._global
 
     def available(self) -> bool:
         self._load()
-        return bool(self._records)
+        return bool(self._games is not None and len(self._games))
 
     def bots(self) -> list[str]:
         """Every bot in the current-rules games, best global Elo first."""
@@ -94,8 +87,7 @@ class ResultsStore:
                 matrix[k] = [[m[k][i][j] for j in idx] for i in idx]
             games = full["games"]
         else:
-            recs = [r for r in self._records if picked.issuperset(r["seats"])]
-            s = summarize(recs, list(bots), bootstrap=self.h2h_bootstrap)
+            s = summarize(self._games.only(picked), list(bots), bootstrap=self.h2h_bootstrap)
             rows, matrix, games = s["leaderboard"], s["matrix"], s["games"]
         return {"mode": mode, "bots": [r["bot"] for r in rows], "rows": rows,
                 "matrix": matrix, "games": games, "dir": self.path}  # fmt: skip

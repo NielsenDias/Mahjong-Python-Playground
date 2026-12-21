@@ -17,6 +17,7 @@ mahjong-tui = "mahjong_playground.tui:main"
 mahjong-import = "mahjong_playground.importers.__main__:main"
 mahjong-eloworld = "mahjong_playground.arena.__main__:main"
 mahjong-train = "mahjong_playground.train.ppo:main"
+mahjong-league = "mahjong_playground.train.league:main"
 mahjong-profile = "mahjong_playground.arena.profile:main"
 mahjong-bc = "mahjong_playground.train.bc:main"
 

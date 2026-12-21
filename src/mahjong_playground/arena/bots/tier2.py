@@ -250,14 +250,14 @@ def _open_threats(obs) -> list[int]:
     "baseline",
     2,
     f"Reference player: pushes for {BASELINE_PUSH} turns, folds to any threat after "
-    f"{BASELINE_FOLD} unless tenpai",
+    f"{BASELINE_FOLD} from two away",
 )
 class Baseline(_Personality):
     """Middle-of-the-road reference for ``mahjong-profile``.
 
-    Early (< BASELINE_PUSH own discards) it only folds from 3+ shanten; mid hand it plays
+    Early (< BASELINE_PUSH own discards) it only folds from 4+ shanten; mid hand it plays
     the stock heuristic; late (>= BASELINE_FOLD) it also fears three-meld hands and folds
-    everything that is not tenpai.
+    everything two or more from tenpai.
     """
 
     def _turn(self, obs):

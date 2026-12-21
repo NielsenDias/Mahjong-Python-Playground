@@ -21,8 +21,8 @@ Main pieces:
 | C++ core | `cpp/src/` + `native.py` | line-by-line port: engine, scorer, vector env, native heuristic, Monte Carlo odds |
 | Agents & logs | `agents.py`, `observation.py`, `runner.py`, `log.py` | `Agent.act(obs, mask)`, deterministic replays from seed + actions |
 | RL interface | `encode.py`, `env.py`, `pz.py`, `rewards.py`, `evaluate.py` | 1697-float observations, vector envs, PettingZoo |
-| Training | `train/` | policy net, PPO (`mahjong-train`), behaviour cloning (`mahjong-bc`) |
-| Elo World | `arena/` | ~60 personality bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
+| Training | `train/` | policy net, PPO (`mahjong-train`), league PPO (`mahjong-league`), behaviour cloning (`mahjong-bc`) |
+| Elo World | `arena/` | ~100 personality and plus bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
 | Interop | `importers/`, `exporters/`, `mjai.py`, `mjai_bots.py` | tenhou.net/6 + mjai import and export, Mortal as a bot |
 | Front ends | `web/` (GUI), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab, Analyze tab (wall favour of pasted walls and logs) |
 | Analytics | `stats.py`, `wall_analysis.py`, `favour.py` | rates per agent, wall fairness, favour of partly known walls |

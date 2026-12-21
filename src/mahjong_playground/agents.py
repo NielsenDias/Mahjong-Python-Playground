@@ -212,7 +212,7 @@ class HeuristicAgent(Agent):
     - Riichi as soon as tenpai (closed), choosing the wait with the most unseen tiles.
     - Pons yakuhai; once the hand has a yakuhai meld, calls anything that lowers shanten.
     - Folds (genbutsu > suji/honors > rest) when someone else is in riichi and its own
-      hand is ``fold_shanten`` or more away.
+      hand is more than ``fold_shanten`` tiles from tenpai (default: folds from two away).
     """
 
     name = "heuristic"

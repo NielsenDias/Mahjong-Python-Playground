@@ -32,7 +32,8 @@ Branch from `main`, open the PR against `main`, put measured numbers in the body
 
 ## Add an Elo World bot
 
-1. Pick the tier file in `arena/bots/` (or `book.py` for textbook players). Subclass
+1. Pick the tier file in `arena/bots/` (`extra.py` holds newer personalities of any tier,
+   `book.py` textbook players, `plus.py` rule mixins and their variants). Subclass
    `SimpleBot` / `Agent` and decorate the factory:
    ```python
    @register("my-bot", 2, "One-line description")
@@ -70,6 +71,8 @@ Run long ones in the background with a log file. Output: `games.jsonl` (cache, a
   Progress is in `runs/bcN/log.jsonl`; `best.pt` / `last.pt` are saved at each eval.
 - **PPO:** `mahjong-train --bots 3 --updates 500 -o runs/ppoN`; warm start with
   `--resume runs/bc1/best.pt`. `mahjong-train -h` lists every option.
+- **League PPO:** `mahjong-league --resume runs/bc1/best.pt --opponents runs/bc1/best.pt
+  -o runs/leagueN` (learner vs a PFSP pool of frozen checkpoints and its own snapshots).
 - **Evaluate a checkpoint:** use it as `ckpt:PATH` in `mahjong-eloworld` or
   `python -m mahjong_playground.evaluate`.
 - Training is CPU-bound on this laptop. If the power profile throttles it, tell the

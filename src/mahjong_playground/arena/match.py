@@ -108,8 +108,10 @@ def cached_keys(path: str) -> set[str]:
         with open(path) as f:
             for line in f:
                 i = line.rfind('"key": "')
-                if i >= 0:
-                    out.add(line[i + 8 : line.index('"', i + 8)])
+                j = line.find('"', i + 8) if i >= 0 else -1
+                # a torn line from an interrupted run is not done: it gets replayed
+                if j >= 0 and line.rstrip().endswith("}"):
+                    out.add(line[i + 8 : j])
     return out
 
 
