@@ -83,6 +83,19 @@ a custom first hand, and download or replay game logs.
   pick the bots to compare and the columns to show, and switch between **global** stats
   (ratings from every game in the folder) and **head-to-head** (ratings refitted on only the
   games where all four seats were picked bots), with a bar chart and a pairwise grid.
+- **Analyze tab.** Paste (or drop) a wall or up to 20 game logs and see which seats the
+  walls favoured (#132). It reads tenhou.net/6 JSON (one record, a list, or several pasted
+  together; see "Import games from other clients" below for exporting from each client),
+  mjai lines, playground logs, an engine wall (a JSON list of 136 tile ids) and a 136-tile
+  wall string such as Mahjong Soul's `paishan` (`1m5p0s7z…`, `0` = red five). Per round and
+  seat: starting shanten, ukeire, dora, and **wall favours** (the Play tab's number below).
+  A log shows only the tiles that were dealt, drawn or turned over (the **Known** column);
+  the other positions are filled in at random 32 times. **Replay** opens a round in the
+  Play tab. Across the pasted games each player gets a **fair deal** test: are their
+  starting hands better or worse than fair shuffles give (an exact tail probability)?
+  Give two players the same name to merge accounts. The Mahjong Soul wall order is read as
+  a physical wall and is **not yet checked against a real record**; the tab shows the
+  decoded starting hands so you can compare them with the game.
 - **Logs.** Download the game as a playground log, tenhou.net/6 JSON (opens in the
   tenhou.net/6 viewer) or mjai events; **Open log…** reads all three.
 - **Sounds.** Discards, calls, riichi, wins and "your turn" have short sound effects,

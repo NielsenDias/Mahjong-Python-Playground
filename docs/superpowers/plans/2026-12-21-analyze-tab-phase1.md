@@ -94,11 +94,12 @@ def test_known_mask_matches_what_the_record_shows(path):
     res = import_tenhou6(record)
     assert len(res.known) == len(record["log"])
     for known, rnd, setup in zip(res.known, record["log"], res.log.rounds, strict=True):
-        assert len(known) == 136 and all(known[:52])          # starting hands
-        assert known[126]                                     # first dora indicator
+        assert len(known) == 136 and all(known[:52])  # starting hands
+        assert known[126]  # first dora indicator
         n_draws = sum(isinstance(t, int) for p in range(4) for t in rnd[5 + 3 * p])
-        assert sum(known[52:126]) == n_draws                  # live + rinshan draws
-        assert sum(known[127::2]) == len(rnd[3])              # ura indicators shown
+        assert sum(known[52:126]) == n_draws  # live + rinshan draws
+        assert sum(known[127::2]) == len(rnd[3])  # ura indicators shown
+
 
 # tests/test_mjai.py
 def test_mjai_known_mask_counts_draws():
@@ -136,30 +137,35 @@ def test_mjai_known_mask_counts_draws():
 ```python
 def test_round_trip_every_dealer():
     from mahjong_playground.wall_analysis import wall_for_seed
+
     for dealer in range(4):
         wall = wall_for_seed(dealer)
         got, aka = parse_wall_text(to_paishan(wall, dealer), "majsoul", dealer)
         assert [t >> 2 for t in got] == [t >> 2 for t in wall] and aka
 
+
 def test_deal_order_is_4_4_4_1_from_the_dealer():
     s = to_paishan(wall_for_seed(3), dealer=1)
     wall, _ = parse_wall_text(s, "majsoul", dealer=1)
-    tiles = [s[i:i + 2] for i in range(0, 272, 2)]
+    tiles = [s[i : i + 2] for i in range(0, 272, 2)]
     hand1 = parse_tiles("".join(tiles[0:4] + tiles[16:20] + tiles[32:36] + tiles[48:49]))
     assert sorted(t >> 2 for t in wall[13:26]) == sorted(t >> 2 for t in hand1)
 
+
 def test_dead_wall_positions():
     s = to_paishan(wall_for_seed(5), 0)
-    tiles = [s[i:i + 2] for i in range(0, 272, 2)]
+    tiles = [s[i : i + 2] for i in range(0, 272, 2)]
     wall, _ = parse_wall_text(s, "majsoul", 0)
     dead = tiles[122:]
-    assert wall[126] >> 2 == parse_tiles(dead[8])[0] >> 2      # first dora indicator
-    assert wall[122] >> 2 == parse_tiles(dead[12])[0] >> 2     # first rinshan
+    assert wall[126] >> 2 == parse_tiles(dead[8])[0] >> 2  # first dora indicator
+    assert wall[122] >> 2 == parse_tiles(dead[12])[0] >> 2  # first rinshan
+
 
 def test_engine_order_is_taken_as_is():
     wall = wall_for_seed(1)
     text = "".join(f"{(t >> 2) % 9 + 1}{'mpsz'[(t >> 2) // 9]}" for t in wall)
     assert [t >> 2 for t in parse_wall_text(text, "engine")[0]] == [t >> 2 for t in wall]
+
 
 @pytest.mark.parametrize("bad", ["1m" * 4, "1m2m3m4m5m6m7m8m9m" * 15, "0z" + "1m" * 135])
 def test_rejects_non_walls(bad):
@@ -202,26 +208,32 @@ def test_rejects_non_walls(bad):
 - [ ] **Step 1: Failing tests**
 
 ```python
-def test_full_wall_matches_the_play_tab_numbers():          # skip without native core
-    setup = dict(wall=wall_for_seed(7), dealer=0, round_wind=0, scores=[25000] * 4,
-                 honba=0, sticks=0)
+def test_full_wall_matches_the_play_tab_numbers():  # skip without native core
+    setup = dict(
+        wall=wall_for_seed(7), dealer=0, round_wind=0, scores=[25000] * 4, honba=0, sticks=0
+    )
     got = round_favour(setup, DEFAULT_RULES)
     pos = {"rules": DEFAULT_RULES, **setup, "actions": []}
     want = odds.compute(pos, n=256, reshuffle=False, eps=0.1, full_game=False, threads=4)
     assert got["known"] == 136 and got["favour"]["win"] == want["win"]
 
+
 def test_fill_keeps_known_tiles_and_is_a_permutation():
-    wall = wall_for_seed(1); known = [i < 60 for i in range(136)]
+    wall = wall_for_seed(1)
+    known = [i < 60 for i in range(136)]
     out = fill_unknown(wall, known, random.Random(0))
     assert out[:60] == wall[:60] and sorted(out) == list(range(136)) and out != wall
 
-def test_partial_wall_mostly_unknown():                     # skip without native core
-    setup = dict(wall=wall_for_seed(2), dealer=1, round_wind=0, scores=[25000] * 4,
-                 honba=0, sticks=0)
+
+def test_partial_wall_mostly_unknown():  # skip without native core
+    setup = dict(
+        wall=wall_for_seed(2), dealer=1, round_wind=0, scores=[25000] * 4, honba=0, sticks=0
+    )
     known = [i < 56 or i == 126 for i in range(136)]
     got = round_favour(setup, DEFAULT_RULES, known)
     assert got["known"] == 57 and got["favour"]["n"] == 32 * 8
     assert abs(sum(got["favour"]["win"]) + got["favour"]["draw"] - 1) < 0.05
+
 
 def test_fair_deal_test_flags_dealt_tenpai_every_time():
     assert fair_deal_test([0] * 12)["p_better"] < 0.001
