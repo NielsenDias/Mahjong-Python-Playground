@@ -44,9 +44,21 @@ function tileEl(id, opts = {}) {
   return el;
 }
 
+// "discard 6z" -> "discard Green", "daiminkan" -> "open kan" (#117)
+const VERBS = { daiminkan: "open kan", kyuushu: "abort (nine terminals)", tsumo: "tsumo (win)", ron: "ron (win)" };
+function prettyMove(name) {
+  return String(name || "").split(" ").map((w) => {
+    const m = /^([0-9])([mpsz])$/.exec(w);
+    if (!m) return VERBS[w] || w;
+    const suit = "mpsz".indexOf(m[2]);
+    if (m[1] === "0") return tileName([16, 52, 88][suit]); // red five
+    return tileName((suit * 9 + Number(m[1]) - 1) * 4 + 1);
+  }).join(" ");
+}
+
 function tileName(id) {
   const t = id >> 2;
-  if (t >= 27) return ["East", "South", "West", "North", "White", "Green", "Red"][t - 27];
+  if (t >= 27) return ["East", "South", "West", "North", "White dragon", "Green dragon", "Red dragon"][t - 27];
   const n = RED.has(id) ? "red 5" : String((t % 9) + 1);
   return n + " " + ["man", "pin", "sou"][Math.floor(t / 9)];
 }
@@ -266,7 +278,7 @@ function renderSide(v) {
     status.textContent = `Replay of seed ${v.seed}: move ${v.index} of ${v.length}`;
     $("#replay-pos").max = v.length;
     $("#replay-pos").value = v.index;
-    $("#replay-info").textContent = v.last_action ? `Seat ${v.last_action.seat}: ${v.last_action.name}` : "Start of game";
+    $("#replay-info").textContent = v.last_action ? `${seatName(v, v.last_action.seat)}: ${prettyMove(v.last_action.name)}` : "Start of game";
   } else if (v.over) {
     status.textContent = "Game over.";
   } else if (v.round_end) {
@@ -296,7 +308,8 @@ function renderSide(v) {
       if (!m) return;
       const div = document.createElement("div");
       div.className = "move";
-      div.innerHTML = `<b>Seat ${p}</b> (${escapeHtml(botLabel(v.names[p]))}): ${m.name}`;
+      const wind = v.state.seats[p].wind;
+      div.innerHTML = `<b>${KANJI[wind]} ${escapeHtml(seatName(v, p))}</b>: ${escapeHtml(prettyMove(m.name))}`;
       const info = m.info;
       if (info && info.candidates) {
         const sh = info.shanten;
@@ -304,7 +317,7 @@ function renderSide(v) {
         const ol = document.createElement("ol");
         for (const c of info.candidates.slice(0, 4)) {
           const li = document.createElement("li");
-          li.textContent = c.name + (c.ukeire !== undefined ? `, ${c.ukeire} improving tiles` : "");
+          li.textContent = prettyMove(c.name) + (c.ukeire !== undefined ? `, ${c.ukeire} improving tiles` : "");
           ol.appendChild(li);
         }
         div.appendChild(ol);
@@ -315,7 +328,7 @@ function renderSide(v) {
         const ol = document.createElement("ol");
         for (const c of info.top) {
           const li = document.createElement("li");
-          li.textContent = info.kind === "policy" ? `${c.name}, ${(100 * c.p).toFixed(0)}%` : `${c.name}, Q ${Number(c.q).toFixed(2)}`;
+          li.textContent = info.kind === "policy" ? `${prettyMove(c.name)}, ${(100 * c.p).toFixed(0)}%` : `${prettyMove(c.name)}, Q ${Number(c.q).toFixed(2)}`;
           ol.appendChild(li);
         }
         div.appendChild(ol);
