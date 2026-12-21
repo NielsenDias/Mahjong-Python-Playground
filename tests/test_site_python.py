@@ -81,3 +81,66 @@ def test_committed_snapshot_is_current_rules():
 
 
 needs_core = pytest.mark.skipif(not native.available(), reason="needs the C++ core")
+
+
+# --- odds as jobs split over browser workers ------------------------------------------
+
+from mahjong_playground.log import rules_from_dict  # noqa: E402
+from mahjong_playground.web.odds_job import merge_odds, odds_job, position_json  # noqa: E402
+
+
+def _session_mid_round() -> Session:
+    s = Session()
+    s.new({"seed": 3, "seats": ["heuristic"] * 4})
+    for _ in range(12):
+        s.step_bot()
+    return s
+
+
+@needs_core
+def test_odds_job_single_part_matches_compute():
+    from mahjong_playground import odds
+
+    pos, _ = _session_mid_round().odds_position()
+    got = merge_odds([odds_job({"pos": position_json(pos), "part": 0, "parts": 1})])
+    live = odds.compute(pos, n=192, seed=len(pos["actions"]), threads=1)
+    wall = odds.compute(dict(pos, actions=[]), n=256, reshuffle=False, eps=0.1,
+                        full_game=False, threads=1)  # fmt: skip
+    assert got["win"] == pytest.approx(live["win"]) and got["n"] == live["n"]
+    assert got["first"] == pytest.approx(live["first"])
+    assert got["wall"]["win"] == pytest.approx(wall["win"]) and got["wall"]["n"] == 256
+    assert got["available"] is True and got["hidden"] is False
+
+
+@needs_core
+def test_odds_jobs_split_the_playouts():
+    pos, _ = _session_mid_round().odds_position()
+    pj = position_json(pos)
+    parts = [odds_job({"pos": pj, "part": i, "parts": 3}) for i in range(3)]
+    got = merge_odds(parts)
+    assert got["n"] == 192 and got["wall"]["n"] == 3 * 86
+    assert all(0 <= x <= 1 for x in got["win"]) and sum(got["win"]) + got["draw"] >= 0.99
+
+
+def test_merge_weights_by_n():
+    a = {"n": 1, "sums": {"win": [1, 0, 0, 0], "first": [1, 0, 0, 0], "deal_in": [0] * 4,
+                          "avg_rank": [1, 2, 3, 4], "draw": 0},
+         "wall": {"n": 1, "win": [1, 0, 0, 0], "draw": 0}}  # fmt: skip
+    b = {"n": 3, "sums": {"win": [0, 3, 0, 0], "first": [0, 3, 0, 0], "deal_in": [0] * 4,
+                          "avg_rank": [6, 3, 9, 12], "draw": 0},
+         "wall": {"n": 3, "win": [0, 0, 3, 0], "draw": 0}}  # fmt: skip
+    m = merge_odds([a, b])
+    assert m["win"] == [0.25, 0.75, 0, 0] and m["avg_rank"] == [1.75, 1.25, 3.0, 4.0]
+    assert m["wall"]["win"] == [0.25, 0, 0.75, 0] and m["n"] == 4
+
+
+def test_odds_position_route_is_json():
+    s = _session_mid_round()
+    status, obj = dispatch(s, None, "GET", "/api/odds_position", {}, None)
+    if not native.available():
+        assert obj == {"available": False}
+        return
+    assert status == 200 and obj["available"]
+    back = json.loads(json.dumps(obj))
+    assert rules_from_dict(back["pos"]["rules"]) == s.table.rules
+    assert back["key"][3] == len(back["pos"]["actions"])

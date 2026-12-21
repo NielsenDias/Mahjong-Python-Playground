@@ -58,6 +58,17 @@ def _get(s, store, path: str, query: dict, extra_bots) -> tuple[int, object]:
             return 200, {"available": False}
         with s.odds_lock:  # computed outside the session lock: bots keep playing
             return 200, s.odds_view(*got)
+    if path == "/api/odds_position":  # the website splits odds over its workers (#129)
+        from .odds_job import position_json
+
+        with s.lock:
+            got = s.odds_position()
+        if got is None:
+            return 200, {"available": False}
+        pos = position_json(got[0])
+        key = [pos["round_wind"], pos["dealer"], pos["honba"], len(pos["actions"]),
+               hash(tuple(pos["wall"]))]  # fmt: skip
+        return 200, {"available": True, "key": key, "pos": pos}
     if path == "/api/bots":
         return 200, bots_view(store, extra_bots)
     if path == "/api/eloworld":
