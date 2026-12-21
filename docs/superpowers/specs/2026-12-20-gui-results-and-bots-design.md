@@ -1,6 +1,6 @@
 # GUI: Elo World results page, every bot at the table, live-game polish
 
-Date: 2026-12-20. Status: approved approach; this doc awaiting approval.
+Date: 2026-12-20. Status: approved 2026-12-20 (with #71 export folded in).
 
 ## Intent
 
@@ -46,6 +46,13 @@ earlier PRs/issues deferred, so the live game improves in one pass.
    - **Scenario editor (deferred in #63)**: a click-to-place tile palette for the
      "Set up the first hand" fields (pick a target field, click tiles to append, click a
      placed tile to remove, live count / validity). The text inputs remain and stay in sync.
+   - **#71 Export to tenhou.net/6** (added at the owner's request with the rest of the
+     GUI backlog): a `GameLog → tenhou.net/6 JSON` exporter, the inverse of
+     `importers/tenhou6.py`, so games can be reviewed in Mortal / NAGA / mjai-reviewer.
+     Round-trip test: import → export → import gives identical actions and results.
+   - **Log export menu in the GUI**: "Download log" offers playground JSON, tenhou.net/6
+     JSON and mjai (`mjai.export_log`, already built in #107; closes #72). "Open log…" also
+     accepts mjai files (`importers/mjai.py`).
 
 ## Non-goals
 
