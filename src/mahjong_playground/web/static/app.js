@@ -38,6 +38,7 @@ function tileEl(id, opts = {}) {
   img.src = `/tiles/${face}.svg`;
   img.alt = "";
   el.appendChild(img);
+  if (t === 31) el.classList.add("haku"); // the haku face is blank in this tile set: draw its frame
   el.setAttribute("aria-label", tileName(id));
   el.title = tileName(id);
   return el;

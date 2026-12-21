@@ -313,3 +313,9 @@ table.h2h th.col span { display: inline-block; writing-mode: vertical-rl; transf
 #scenario label.sc-target { border-left: 3px solid var(--brass); padding-left: 6px; }
 #scenario .sc-count { float: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 #scenario input.sc-bad { border-color: var(--vermilion); box-shadow: 0 0 0 1px var(--vermilion); }
+
+/* white dragon: the usual blue double frame (#114) */
+.tile.haku::before {
+  content: ""; position: absolute; inset: 16% 21% 15% 21%; border-radius: 6%;
+  border: max(1.5px, calc(var(--w) * .07)) double #2f5fa6; pointer-events: none;
+}
