@@ -10,7 +10,46 @@
 <nav id="tabs" aria-label="Views">
   <button type="button" data-view="play" aria-pressed="true">Play</button>
   <button type="button" data-view="results" aria-pressed="false">Results</button>
+  <button type="button" data-view="analyze" aria-pressed="false">Analyze</button>
 </nav>
+<section id="analyze-view" hidden aria-label="Analyze walls and game logs">
+  <header class="rv-head">
+    <h1>Analyze</h1>
+    <p class="az-lead">Paste a wall or one or more game logs, or drop the files here, to see which seats the walls favoured.</p>
+  </header>
+  <div class="az-input">
+    <label class="sr" for="az-text">Wall or game logs</label>
+    <textarea id="az-text" rows="6" spellcheck="false" placeholder="tenhou.net/6 JSON (Tenhou, Mahjong Soul via tensoul, Riichi City via CityLogs), mjai lines, a playground log, or a 136-tile wall like 1m5p0s7z…"></textarea>
+    <div class="row">
+      <button type="button" id="az-run">Analyze</button>
+      <label class="az-file">Open files <input type="file" id="az-files" multiple accept=".json,.jsonl,.txt,.log"></label>
+      <span id="az-status" aria-live="polite"></span>
+    </div>
+    <details class="az-wall-opts">
+      <summary>For a pasted wall</summary>
+      <div class="row">
+        <fieldset class="seg" aria-label="Wall order">
+          <label><input type="radio" name="az-order" value="majsoul" checked> Mahjong Soul order</label>
+          <label><input type="radio" name="az-order" value="engine"> This engine's order</label>
+        </fieldset>
+        <label>Dealer <select id="az-dealer"><option value="0">Seat 0</option><option value="1">Seat 1</option><option value="2">Seat 2</option><option value="3">Seat 3</option></select></label>
+        <label>Round <select id="az-wind"><option value="0">East</option><option value="1">South</option><option value="2">West</option><option value="3">North</option></select></label>
+      </div>
+    </details>
+  </div>
+  <div id="az-out"></div>
+  <details class="rv-card az-help">
+    <summary>What the numbers mean</summary>
+    <dl>
+      <dt>Shanten</dt><dd>How many tiles the starting hand is from tenpai (ready). Lower is better; a fair deal averages about 3.6.</dd>
+      <dt>Ukeire</dt><dd>How many unseen tiles would bring the starting hand one step closer.</dd>
+      <dt>Dora</dt><dd>Dora (and red fives) in the starting hand.</dd>
+      <dt>Alone</dt><dd>Draws to tenpai if the seat played alone on its own draws from this wall, with no calls (only when the whole wall is known).</dd>
+      <dt>Wall favours</dt><dd>Each seat's share of wins when four heuristic bots replay the round on this wall, each turn with a 10% chance of a random discard, 256 times. A fair seat is near 25% minus the draws. From a game log only the tiles that were dealt, drawn or turned over are known (the "Known" column); the rest are filled in at random 32 times, so after a short round the number mostly reflects the starting hands.</dd>
+      <dt>Fair deal</dt><dd>Per player across every pasted round: were the starting hands better (or worse) than fair shuffles give? Shown as how often chance alone gives hands at least this good (or bad). A small number is unusual, not proof: many rounds are needed, and with many players someone is unusual by chance.</dd>
+    </dl>
+  </details>
+</section>
 <section id="results-view" hidden aria-label="Elo World results">
   <header class="rv-head">
     <h1>Elo World results</h1>
@@ -170,6 +209,7 @@
 <script src="/sound.js"></script>
 <script src="/scenario.js"></script>
 <script src="/results.js"></script>
+<script src="/analyze.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -107,3 +107,16 @@ def test_cli_and_gui(tmp_path):
     s.seek(10**6)
     view = s.view()
     assert view["mode"] == "replay" and view["index"] == view["length"] > 0
+
+
+@pytest.mark.parametrize("path", RECORDS, ids=[p.stem for p in RECORDS])
+def test_known_mask_matches_what_the_record_shows(path):
+    record = _load(path)
+    res = import_tenhou6(record)
+    assert len(res.known) == len(record["log"])
+    for known, rnd in zip(res.known, record["log"], strict=True):
+        assert len(known) == 136 and all(known[:52])  # starting hands
+        assert known[126]  # first dora indicator
+        n_draws = sum(isinstance(t, int) for p in range(4) for t in rnd[5 + 3 * p])
+        assert sum(known[52:126]) == n_draws  # live + rinshan draws
+        assert sum(known[127::2]) == len(rnd[3])  # ura indicators shown

@@ -66,6 +66,8 @@ class ImportResult:
     log: GameLog
     warnings: list[str] = field(default_factory=list)
     names: list[str] = field(default_factory=list)
+    # per round: which of the 136 wall positions the record shows (#132)
+    known: list[list[bool]] = field(default_factory=list)
 
 
 # --- tiles ----------------------------------------------------------------------------
@@ -243,7 +245,9 @@ class _Ids:
         return t * 4 + self.free[t].pop(0)
 
 
-def _build_wall(haipai, events, dora, ura, aka):
+def _build_wall(haipai, events, dora, ura, aka) -> tuple[list[int], list[bool]]:
+    """The round's wall in engine layout, and which positions the record shows (the
+    rest are filled with the unused tile ids in a fixed order)."""
     ids = _Ids(aka)
     wall: list[int | None] = [None] * 136
     for p in range(4):
@@ -271,9 +275,10 @@ def _build_wall(haipai, events, dora, ura, aka):
         wall[DORA_INDICATORS[i]] = ids.take(c)
     for i, c in enumerate(ura):
         wall[URA_INDICATORS[i]] = ids.take(c)
+    known = [x is not None for x in wall]
     rest = sorted(set(range(136)) - {x for x in wall if x is not None})
     it = iter(rest)
-    return [x if x is not None else next(it) for x in wall]
+    return [x if x is not None else next(it) for x in wall], known
 
 
 # --- rules ----------------------------------------------------------------------------
@@ -354,6 +359,7 @@ def import_tenhou6(record: dict | str, rules: RuleConfig | None = None) -> Impor
     warnings: list[str] = []
     rounds = []
     plans = []
+    known = []
     for i, rnd in enumerate(record["log"]):
         if len(rnd) < 17:
             raise ImportError_(f"round {i}: expected 17 entries, got {len(rnd)}")
@@ -366,12 +372,13 @@ def import_tenhou6(record: dict | str, rules: RuleConfig | None = None) -> Impor
             events = _simulate(haipai, takes, discards, kyoku % 4)
             if any(e[0] == "ankan" for e in events[-2:]) and events[-1][0] == "end_call":
                 rules = replace(rules, kokushi_chankan_ankan=True)
-            wall = _build_wall(haipai, events, dora, ura, rules.aka)
+            wall, seen = _build_wall(haipai, events, dora, ura, rules.aka)
         except _Desync as e:
             raise ImportError_(f"round {label}: {e}") from None
         rounds.append({"wall": wall, "dealer": kyoku % 4, "round_wind": kyoku // 4 % 4,
                        "honba": honba, "sticks": sticks, "scores": list(scores)})  # fmt: skip
         plans.append((label, events, rnd))
+        known.append(seen)
 
     names = [str(n) for n in record.get("name", [])][:4]
     log = GameLog(seed=0, rules=rules, rounds=rounds, agents=names,
@@ -390,7 +397,7 @@ def import_tenhou6(record: dict | str, rules: RuleConfig | None = None) -> Impor
             total = [sum(d[q] for d in want) for q in range(4)]
             if total != got:
                 warnings.append(f"round {label}: score change {got} here, {total} in the record")
-    return ImportResult(log=log, warnings=warnings, names=names)
+    return ImportResult(log=log, warnings=warnings, names=names, known=known)
 
 
 def _drive(game: Game, log: GameLog, events: list, rnd: list) -> None:

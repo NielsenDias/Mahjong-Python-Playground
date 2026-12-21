@@ -588,6 +588,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         s = SESSION
         path = self.path
+        if path == "/api/analyze":  # no session state: runs outside the lock (#132)
+            from .analyze import analyze
+
+            try:
+                self._json(analyze(str(body.get("text") or ""), body.get("opts") or {}))
+            except (ValueError, TypeError) as e:
+                self._json({"error": str(e) or type(e).__name__}, HTTPStatus.BAD_REQUEST)
+            return
         try:
             with s.lock:
                 if path == "/api/new":

@@ -229,16 +229,17 @@ button.tile.legal:focus-visible { box-shadow: 0 0 0 3px var(--brass); }
 #tabs button:focus-visible { outline: 3px solid var(--brass); outline-offset: 1px; }
 
 /* --- results view ------------------------------------------------------------ */
-#results-view {
+#results-view, #analyze-view {
   position: fixed; inset: 0; z-index: 10; overflow: auto; background: var(--side-bg);
   padding: 54px 24px 40px; color: var(--ink);
 }
-#results-view[hidden] { display: none; }
+#results-view[hidden], #analyze-view[hidden] { display: none; }
 .rv-head h1 { font: 28px/1.1 var(--serif); margin: 0; }
 #rv-status { color: var(--muted); margin: 6px 0 14px; min-height: 1.4em; }
 #rv-body { display: grid; grid-template-columns: 250px minmax(0, 1fr) auto; gap: 24px; align-items: start; }
 #rv-body[hidden] { display: none; }
-#results-view button, #results-view select, #results-view input[type=search] {
+#results-view button, #results-view select, #results-view input[type=search],
+#analyze-view button, #analyze-view select, #analyze-view textarea {
   font: 13px var(--sans); border: 1px solid var(--side-line); background: #fff; color: var(--ink);
   border-radius: 6px; padding: 4px 9px;
 }
@@ -386,3 +387,32 @@ table.h2h th.col span { display: inline-block; writing-mode: vertical-rl; transf
 
 /* flex/grid display rules must not override the hidden attribute */
 [hidden] { display: none !important; }
+
+/* --- analyze view (#132) ------------------------------------------------------- */
+#analyze-view button { cursor: pointer; }
+#analyze-view :is(button, select, textarea, summary, input):focus-visible { outline: 3px solid var(--brass); outline-offset: 1px; }
+.az-lead { color: var(--muted); margin: 6px 0 14px; }
+.az-input { max-width: 1100px; }
+#az-text { width: 100%; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
+#az-text.drop { outline: 3px dashed var(--brass); }
+.az-input .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.az-file { font: 600 13px var(--sans); cursor: pointer; }
+.az-file input { font-size: 12px; }
+#az-status { color: var(--muted); font-size: 13px; }
+#az-status.err { color: #a3302a; }
+.az-wall-opts summary { cursor: pointer; font: 600 13px var(--sans); }
+.az-game { border-top: 1px solid var(--side-line); margin-top: 16px; padding-top: 6px; max-width: 1400px; }
+.az-game h2 { font: 600 17px var(--sans); margin: 6px 0; display: flex; gap: 12px; align-items: center; }
+.az-warn { background: #fff3d6; border-left: 4px solid var(--brass); padding: 6px 10px; font-size: 13px; }
+table.az { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.az th, table.az td { padding: 4px 8px; border-bottom: 1px solid var(--side-line); text-align: left; vertical-align: top; }
+table.az th { font: 600 12px var(--sans); color: var(--muted); }
+table.az td.num { text-align: right; }
+table.az .fav { font-weight: 700; }
+table.az .top { color: var(--felt); }
+table.az .sub { color: var(--muted); font-size: 11px; display: block; }
+table.az .hand { display: flex; gap: 1px; margin-top: 3px; }
+table.az .hand .tile { --w: 18px; }
+table.az input { width: 9em; font: 13px var(--sans); }
+.az-help dt { font-weight: 600; margin-top: 6px; }
+.az-help dd { margin: 2px 0 0 0; color: var(--ink); max-width: 80ch; }
