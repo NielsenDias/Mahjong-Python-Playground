@@ -1,6 +1,7 @@
-"""``python -m mahjong_playground.importers record.json ... [-o DIR]``
+"""``python -m mahjong_playground.importers record.json game.xml ... [-o DIR]``
 
-Converts tenhou.net/6 JSON records (Tenhou, Mahjong Soul via tensoul or the download
+Converts Tenhou mjlog XML (complete walls from the shuffle seed, #129) and tenhou.net/6
+JSON records (Tenhou, Mahjong Soul via tensoul or the download
 userscript, Riichi City via CityLogs) into playground logs, which open in the GUI's
 replay viewer (it also opens tenhou.net/6 files directly) and work with ``stats``.
 """
@@ -10,12 +11,13 @@ import json
 import sys
 from pathlib import Path
 
+from .mjlog import import_mjlog
 from .tenhou6 import ImportError_, import_tenhou6
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Import tenhou.net/6 JSON game records")
-    ap.add_argument("records", nargs="+", type=Path, help="tenhou.net/6 .json files")
+    ap = argparse.ArgumentParser(description="Import Tenhou mjlog / tenhou.net/6 game records")
+    ap.add_argument("records", nargs="+", type=Path, help="tenhou.net/6 .json or mjlog .xml")
     ap.add_argument("-o", "--out", type=Path, default=Path("."), help="output directory")
     ap.add_argument("--strict", action="store_true", help="fail on score differences too")
     args = ap.parse_args(argv)
@@ -23,7 +25,11 @@ def main(argv=None) -> int:
     failed = 0
     for path in args.records:
         try:
-            res = import_tenhou6(json.loads(path.read_text(encoding="utf-8")))
+            text = path.read_text(encoding="utf-8")
+            if text.lstrip().startswith("<"):
+                res = import_mjlog(text, ref=path.stem)
+            else:
+                res = import_tenhou6(json.loads(text))
         except (ImportError_, json.JSONDecodeError, OSError) as e:
             print(f"{path}: FAILED: {e}", file=sys.stderr)
             failed += 1

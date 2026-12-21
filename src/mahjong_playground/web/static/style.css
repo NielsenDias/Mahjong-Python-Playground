@@ -416,3 +416,5 @@ table.az .hand .tile { --w: 18px; }
 table.az input { width: 9em; font: 13px var(--sans); }
 .az-help dt { font-weight: 600; margin-top: 6px; }
 .az-help dd { margin: 2px 0 0 0; color: var(--ink); max-width: 80ch; }
+.az-ms { margin-top: 6px; font-size: 13px; }
+.az-ms ol { margin: 4px 0 0 18px; padding: 0; }

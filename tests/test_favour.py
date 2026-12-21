@@ -64,3 +64,20 @@ def test_fair_deal_never_says_impossible():
     r = fair_deal_test([0])
     assert 0 < r["p_better"] < 0.05
     assert fair_deal_test([6])["p_worse"] > 0
+
+
+@native
+def test_round_favour_single_thread_needs_no_pool(monkeypatch):
+    # Pyodide (the website, #129) can't start threads: threads=1 must not use a pool
+    from mahjong_playground import favour
+
+    setup = _setup(5)
+    known = [i < 70 for i in range(136)]
+    want = round_favour(setup, DEFAULT_RULES, known, seed=3, threads=4)
+
+    def boom(*a, **k):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(favour, "ThreadPoolExecutor", boom)
+    got = round_favour(setup, DEFAULT_RULES, known, seed=3, threads=1)
+    assert got == want

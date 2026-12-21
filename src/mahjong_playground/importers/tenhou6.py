@@ -349,8 +349,30 @@ def _discard_action(st, p: int, code: int) -> int:
     return t
 
 
-def import_tenhou6(record: dict | str, rules: RuleConfig | None = None) -> ImportResult:
-    """Convert a tenhou.net/6 record (dict or JSON string) into a GameLog."""
+_RED = (16, 52, 88)
+
+
+def _agrees(built: list[int], seen: list[bool], full: list[int], aka: bool) -> bool:
+    """Does a complete wall hold every tile the record shows? Starting hands compare as
+    multisets (records list them sorted), the rest position by position."""
+
+    def key(t: int) -> tuple[int, bool]:
+        return t // 4, aka and t in _RED
+
+    for p in range(4):
+        hand = slice(13 * p, 13 * p + 13)
+        if sorted(map(key, built[hand])) != sorted(map(key, full[hand])):
+            return False
+    return all(key(a) == key(b) for a, b, k in zip(built[52:], full[52:], seen[52:], strict=True)
+               if k)  # fmt: skip
+
+
+def import_tenhou6(record: dict | str, rules: RuleConfig | None = None,
+                   walls: list[list[int]] | None = None) -> ImportResult:  # fmt: skip
+    """Convert a tenhou.net/6 record (dict or JSON string) into a GameLog.
+
+    ``walls``: complete walls (engine layout) known from elsewhere, one per round, e.g.
+    rebuilt from a Tenhou shuffle seed. Every tile the record shows must agree with them."""
     if isinstance(record, str):
         record = json.loads(record)
     if not isinstance(record, dict) or not isinstance(record.get("log"), list):
@@ -375,6 +397,11 @@ def import_tenhou6(record: dict | str, rules: RuleConfig | None = None) -> Impor
             wall, seen = _build_wall(haipai, events, dora, ura, rules.aka)
         except _Desync as e:
             raise ImportError_(f"round {label}: {e}") from None
+        if walls is not None:
+            full = walls[i]
+            if not _agrees(wall, seen, full, rules.aka):
+                raise ImportError_(f"round {label}: the shuffle seed does not match the record")
+            wall, seen = list(full), [True] * 136
         rounds.append({"wall": wall, "dealer": kyoku % 4, "round_wind": kyoku // 4 % 4,
                        "honba": honba, "sticks": sticks, "scores": list(scores)})  # fmt: skip
         plans.append((label, events, rnd))

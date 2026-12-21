@@ -102,6 +102,9 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | File | Role |
 |---|---|
 | `importers/tenhou6.py` | tenhou.net/6 JSON (Tenhou, Mahjong Soul via tensoul, Riichi City) → `GameLog`; rebuilds walls, replays with legality checks |
+| `importers/mjlog.py` | Tenhou mjlog XML → tenhou.net/6 record → `import_tenhou6`, with every round's wall from the shuffle seed (`import_tenhou6(walls=)` checks it against the record) |
+| `importers/tenhou_wall.py` | Tenhou's shuffle: MT19937 + SHA-512 → `yama` per round (`seed_walls`), `yama_to_engine` layout, `RINSHAN_ORDER` |
+| `importers/fetch.py` | `parse_ref` (Tenhou / Riichi City / Mahjong Soul links and IDs), `fetch_record` (tenhou.net mjlog, CityLogs), `MAJSOUL_HELP` (userscript instead) |
 | `importers/mjai.py` | mjai event logs → `GameLog` (used by BC) |
 | `importers/paishan.py` | 136-tile wall strings (Mahjong Soul `paishan` order, unverified, or engine order) → engine wall; `to_paishan` inverse |
 | `importers/__main__.py` | CLI `mahjong-import` |
@@ -113,12 +116,13 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 
 | File | Role |
 |---|---|
-| `web/server.py` | stdlib `http.server`; one `Session` with a lock; `make_agent(kind)` builds seats (any registry name, `mortal:`/`ckpt:` networks); `normalise_info` turns bot `last_info` into heuristic / policy / Q shapes; endpoints `GET /api/state`, `/api/odds`, `/api/log?format=playground\|tenhou6\|mjai`, `/api/bots`, `/api/eloworld?mode=global\|h2h&bots=`; `POST /api/new`, `/api/act`, `/api/step`, `/api/continue`, `/api/reveal`, `/api/replay/{load,seek,close}` (replay load accepts all three log formats); CLI `--eloworld DIR`, `--bot NAME` |
+| `web/api.py` | `dispatch(session, store, method, path, query, body)`: every `/api/*` route as a plain function (the HTTP handler and the website's browser worker both call it, #129); log export formats, bots and Elo World views |
+| `web/server.py` | stdlib `http.server` (static files + `api.dispatch`); one `Session` with a lock, `Session.view(viewer)` per seat; `make_agent(kind)` builds seats (any registry name, `mortal:`/`ckpt:` networks); `normalise_info` turns bot `last_info` into heuristic / policy / Q shapes; endpoints `GET /api/state`, `/api/odds`, `/api/log?format=playground\|tenhou6\|mjai`, `/api/bots`, `/api/eloworld?mode=global\|h2h&bots=`; `POST /api/new`, `/api/act`, `/api/step`, `/api/continue`, `/api/reveal`, `/api/replay/{load,seek,close}` (replay load accepts all three log formats); CLI `--eloworld DIR`, `--bot NAME` |
 | `web/seats.py` | seat catalog for the GUI: sorted by Elo World rating with skill bands (`band`) for the seat menu, tiers + Networks (`group`) for the Results tab, friendly network labels, `network_status` (file / torch / `MORTAL_DIR` checks) |
 | `web/hints.py` | `discard_hints(state, seat)`: every discard's shanten, improving tiles (waits once tenpai), unseen counts, furiten — public info + own hand only (`tests/test_hints.py` scrambles other hands) |
-| `web/analyze.py` | Analyze tab: detects pasted walls / tenhou.net/6 / mjai / playground logs, per-round favour, per-game totals, per-account fair-deal test; served by POST `/api/analyze` |
+| `web/analyze.py` | Analyze tab: fetches pasted game links/IDs, detects pasted walls / mjlog / tenhou.net/6 / mjai / playground logs, per-round favour, per-game totals, per-account fair-deal test; served by POST `/api/analyze` |
 | `web/results.py` | `ResultsStore`: reads an Elo World `games.jsonl` (reloads when it changes, skips torn lines, current rules only); global and head-to-head views |
-| `web/static/` | `index.html`, `app.js` (play view), `results.js` (Results tab), `analyze.js` (Analyze tab), `sound.js` (WebAudio effects), `scenario.js` (tile palette editor), `style.css`, `tiles/*.svg` (public-domain art); plain JS, no build step |
+| `web/static/` | `index.html`, `app.js` (play view), `results.js` (Results tab), `analyze.js` (Analyze tab), `majsoul-capture.user.js` (Mahjong Soul userscript: saves the raw replay answer), `sound.js` (WebAudio effects), `scenario.js` (tile palette editor), `style.css`, `tiles/*.svg` (public-domain art); plain JS, no build step |
 | `scripts/gui.sh` | launcher: sets `MORTAL_DIR`, adds Mortal weights and `runs/*/best.pt` as `--bot` seats |
 | `tui.py` | terminal viewer (`--watch`, `--replay`) |
 

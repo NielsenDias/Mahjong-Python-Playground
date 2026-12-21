@@ -144,3 +144,101 @@ def test_replay_index_lands_on_the_round_not_the_last_result():
     for rnd in g["rounds"]:
         s.seek(rnd["replay_at"])
         assert s.view()["round_end"] is None
+
+
+# --- game links and Tenhou mjlogs (#129) ---------------------------------------------
+
+from pathlib import Path  # noqa: E402
+
+from mahjong_playground.importers import ImportError_  # noqa: E402
+from mahjong_playground.web import analyze as analyze_mod  # noqa: E402
+
+MJLOG_ID = "2026122000gm-00a9-0000-40448f13"
+MJLOG = (Path(__file__).parent / "data" / "mjlog" / f"{MJLOG_ID}.xml").read_text()
+MS_LINK = (
+    "https://mahjongsoul.game.yo-star.com/?paipu=240917-b1185045-5828-4dc1-92ae-b7389efc18eb"
+    "_a829350868"
+)
+
+
+def _fake_fetch(monkeypatch, calls=None):
+    def fetch(ref):
+        if calls is not None:
+            calls.append(ref)
+        if ref.client == "majsoul":
+            from mahjong_playground.importers.fetch import MAJSOUL_HELP
+
+            raise ImportError_(MAJSOUL_HELP)
+        return "mjlog", MJLOG
+
+    monkeypatch.setattr(analyze_mod, "_fetch", fetch)
+
+
+@pytest.mark.skipif(not odds.available(), reason="needs the C++ core")
+def test_analyze_tenhou_link_fetches_and_uses_seed_walls(monkeypatch):
+    calls = []
+    _fake_fetch(monkeypatch, calls)
+    r = analyze(f"https://tenhou.net/0/?log={MJLOG_ID}&tw=1")
+    assert [c.id for c in calls] == [MJLOG_ID]
+    assert r["format"] == "mjlog" and r["source"] == {"client": "tenhou", "id": MJLOG_ID}
+    g = r["games"][0]
+    assert g["wall_source"] == "tenhou-seed"
+    assert all(rd["known"] == 136 and rd["favour"]["n"] == 256 for rd in g["rounds"])
+    assert g["names"][0] and g["names"] != ["Game 1 seat 0"] * 4
+
+
+def test_analyze_pasted_mjlog_xml():
+    r = analyze(MJLOG)
+    assert r["format"] == "mjlog" and len(r["games"]) == 1
+    assert len(r["games"][0]["rounds"]) == MJLOG.count("<INIT")
+    assert "source" not in r
+
+
+def test_analyze_majsoul_link_explains_userscript(monkeypatch):
+    _fake_fetch(monkeypatch)
+    with pytest.raises(ValueError, match="userscript"):
+        analyze(MS_LINK)
+
+
+def test_analyze_fetch_failure_is_a_400(monkeypatch):
+    from mahjong_playground.web.api import dispatch
+    from mahjong_playground.web.server import Session
+
+    def offline(ref):
+        raise ImportError_("could not get the game from tenhou.net: no route to host")
+
+    monkeypatch.setattr(analyze_mod, "_fetch", offline)
+    status, obj = dispatch(Session(), None, "POST", "/api/analyze", {}, {"text": MJLOG_ID})
+    assert status == 400 and "tenhou.net" in obj["error"]
+
+
+def test_replay_loads_a_tenhou_link_and_an_mjlog(monkeypatch):
+    from mahjong_playground.web.server import Session
+
+    _fake_fetch(monkeypatch)
+    s = Session()
+    s.load_replay({"text": MJLOG_ID})
+    assert s.replay["log"].source["wall"] == "tenhou-seed"
+    s.load_replay({"mjlog": MJLOG})
+    assert len(s.replay["log"].rounds) == MJLOG.count("<INIT")
+    with pytest.raises(ValueError, match="userscript"):
+        s.load_replay({"text": MS_LINK})
+
+
+@pytest.mark.parametrize("fmt", ["majsoul-raw", "majsoul-record"])
+def test_majsoul_record_file_is_recognised(fmt):
+    # the userscript's saved file: say what it is until the record importer lands (#129)
+    rec = json.dumps({"format": fmt, "uuid": "x", "response": ""})
+    with pytest.raises(ValueError, match="Mahjong Soul record"):
+        analyze(rec)
+
+
+def test_majsoul_userscript_is_offered():
+    # the new Mahjong Soul client hides its internals: a document-start userscript, not a
+    # bookmarklet (#129)
+    static = Path(__file__).parents[1] / "src/mahjong_playground/web/static"
+    us = (static / "majsoul-capture.user.js").read_text()
+    assert "@run-at       document-start" in us and "mahjongsoul.game.yo-star.com" in us
+    assert not (static / "majsoul-helper.js").exists()
+    html = (static / "index.html").read_text()
+    assert 'href="majsoul-capture.user.js"' in html and "bookmark" not in html.lower()

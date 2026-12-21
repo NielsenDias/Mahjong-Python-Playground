@@ -65,8 +65,11 @@ def round_favour(setup: dict, rules: RuleConfig, known: list[bool] | None = None
         return odds.compute(dict(pos, wall=fills[i]), n=FILL_PLAYOUTS, seed=seed * FILLS + i,
                             **kw)  # fmt: skip
 
-    with ThreadPoolExecutor(max(1, threads)) as pool:
-        results = list(pool.map(one, range(FILLS)))
+    if threads <= 1:  # also the browser build: Pyodide can't start threads (#129)
+        results = [one(i) for i in range(FILLS)]
+    else:
+        with ThreadPoolExecutor(threads) as pool:
+            results = list(pool.map(one, range(FILLS)))
     win, draw, n = [0.0] * 4, 0.0, 0
     for r in results:
         win = [w + x * r["n"] for w, x in zip(win, r["win"], strict=True)]
