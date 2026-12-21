@@ -1,0 +1,126 @@
+# Codebase map
+
+File-by-file guide to `src/mahjong_playground/`, `cpp/`, `tests/` and `bench/`, plus how
+the pieces connect. For engine internals (state layout, phases, action ids) read
+`docs/architecture.md`; for usage read `README.md`.
+
+## Layers
+
+```
+            web/ (GUI)   tui.py   arena/ (Elo World)   train/ (PPO, BC)   stats / wall_analysis
+                 \          |          |                    |                    /
+                  agents.py + observation.py + runner.py + log.py   env.py / encode.py / rewards.py
+                                       |                               |
+                         game.py (full game)  <---- native.py ---->  cpp/ (mahjong_core)
+                                       |
+                    engine.py (one round)  hand.py  tables.py  scoring.py
+                    actions.py  config.py  rng.py  tiles.py
+```
+
+Arrows point down only: lower layers never import upper ones.
+
+## Engine core
+
+| File | Role | Notes |
+|---|---|---|
+| `tiles.py` | tile ids 0–135, types 0–33, `parse_tiles` / `tiles_to_string` | red fives are ids 16, 52, 88 (`0m/0p/0s`) |
+| `config.py` | `RuleConfig` (frozen dataclass), `DEFAULT_RULES` | Tenhou-style defaults; fields include aka, kuitan, game_length, uma, multiple_ron, abortive_draws, pao, renhou |
+| `rng.py` | splitmix64 PRNG + Fisher–Yates | shared bit for bit with C++; never use `random` in the engine |
+| `tables.py` | per-suit base-5 lookup tables for agari/shanten | generated once, cached in `~/.cache/mahjong_playground/` |
+| `hand.py` | agari, shanten, waits on 34-count arrays | ~1 µs shanten, ~0.15 µs agari |
+| `actions.py` | the 81-action space, `mask_to_list`, `action_name` | 0–36 discards, 37 riichi, 38–40 chi, 41 pon, 42 daiminkan, 43–76 self-kan, 77 tsumo, 78 ron, 79 kyuushu, 80 pass |
+| `engine.py` | `GameState`: one round as a phase state machine; `step(player, action)` | biggest file (~900 lines); call windows collect all decisions before resolving |
+| `scoring.py` | bridge from engine state to the `mahjong` library's calculator | Python path only; C++ has a native port (`cpp/src/score.cpp`) |
+| `game.py` | `Game`: hanchan/tonpuusen, dealer rotation, honba, end conditions, uma/oka ranking | `Game.to_act()`, `legal_actions(p)`, `step(p, a)` |
+| `testing.py` | build deterministic walls for tests/benchmarks | used heavily by `tests/test_rules.py` |
+
+## Agents, logs, replays
+
+| File | Role |
+|---|---|
+| `observation.py` | `Observation`: zero-copy per-player view (own hand + public info only) |
+| `agents.py` | `Agent` base (`act(obs, mask) -> action`), `RandomAgent`, `RuleBasedAgent`, `HeuristicAgent` (efficiency + push/fold, `explain=True` gives reasoning for the GUI) |
+| `runner.py` | `Table` drives four agents and records a log; `play_game(agents, seed)` |
+| `log.py` | `GameLog`: seed + rules + packed `seat << 7 \| action` list; `replay()` rebuilds every state |
+| `stats.py` | `StatsTracker`, per-agent win/deal-in/riichi/call rates, CSV/parquet; `python -m mahjong_playground.stats` |
+| `wall_analysis.py` | per-seat wall favourability, shuffle uniformity chi-square |
+| `evaluate.py` | average rank etc. of an agent vs fixed opponents over fixed seeds |
+| `odds.py` | GUI win odds: Monte Carlo playouts in the C++ core (`cpp/src/odds.cpp`) |
+
+## RL interface and C++ core
+
+| File | Role |
+|---|---|
+| `encode.py` | `Encoder`: 49 planes × 34 + 31 scalars = 1697 floats; optional oracle planes |
+| `rewards.py` | `RewardConfig`: score deltas, final points, Tenhou placement rewards |
+| `env.py` | `MahjongEnv` (opponents auto-played), `VectorEnv`, `SubprocVectorEnv`, `mask_to_array` |
+| `pz.py` | PettingZoo AEC env (`rl` extra) |
+| `native.py` | loads `mahjong_core`; `NativeGame`, `NativeVectorEnv` (drop-in), `make_rules`, `use_library_scorer` |
+| `cpp/src/mj.hpp`, `mj.cpp` | C++ engine, game, encoder, rewards, `VecEnv` (with native heuristic bot seats), `heuristic_act` |
+| `cpp/src/score.cpp` | native port of the `mahjong` library scorer |
+| `cpp/src/odds.cpp` | Monte Carlo win odds |
+| `cpp/src/bindings.cpp` | nanobind module `mahjong_core` |
+
+Build: `pip install ./cpp` (C++20, nanobind, CMake via scikit-build). Parity tests skip
+when the core is not installed.
+
+## Training (`train/`, needs the `train` extra)
+
+| File | Role |
+|---|---|
+| `model.py` | `NetConfig`, `PolicyNet` (residual 1-D conv over 34 tile columns, policy + value heads), `save_checkpoint` / `load_checkpoint` (`{"net", "state_dict", "meta"}`) |
+| `ppo.py` | `PPOConfig`, `Rollout`, `train()`; CLI `mahjong-train` (self-play or `--bots N` native heuristics, `--resume`) |
+| `bc.py` | behaviour cloning from mjai logs: `prepare` (replay games → compact `.npz`), `train` (policy = human move, value = return), `evaluate`; CLI `mahjong-bc` |
+| `agent.py` | `PolicyAgent`, `load_agent("PATH[?sample]")`: any checkpoint as an `Agent`; sets `last_info` (value, top-3 policy) |
+
+BC and PPO checkpoints share the format, so `ckpt:runs/bc1/best.pt` works anywhere a
+bot name goes, and `mahjong-train --resume` can warm-start from a BC checkpoint.
+
+## Elo World (`arena/`)
+
+| File | Role |
+|---|---|
+| `registry.py` | `BOTS`, `@register(name, tier, desc)`, `make(name, seed)` (also `ckpt:PATH`, `mortal:PATH`), `resolve("all,tier2,heuristic")` |
+| `bots/base.py` | `SimpleBot` and helpers (`discard_options`, `dora_types`, `pond_counts`) |
+| `bots/tier1.py` … `tier4.py`, `book.py` | the bots: tier 1 no-brain, tier 2 shanten-based push/fold personalities, tier 3 single-yaku obsessions, tier 4 table politics / impressions, `book.py` textbook players (`riichi-book-one`) |
+| `blurbs.py` | 3-line strategy notes (idea / why it works / why not) for the profile PDF |
+| `match.py` | duplicate jobs (`pair_jobs`: A B A B and B A B A per seed; `table_jobs`), `play_job`, multi-process `run()` with a `games.jsonl` cache keyed `seats#seed#rules_key` |
+| `rating.py` | pairwise wins → Bradley-Terry → Elo scale with bootstrap CIs; head-to-head `matrix` |
+| `report.py` | `summarize(records, bots)` → leaderboard rows + matrix; text and standalone HTML |
+| `profile.py` | each bot vs three `baseline` players → `profiles.pdf` (`mahjong-profile`) |
+| `__main__.py` | CLI `mahjong-eloworld` |
+
+Game records in `games.jsonl`: `{"seats", "seed", "ranking", "points", "stats": [per seat:
+rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
+
+## Interop
+
+| File | Role |
+|---|---|
+| `importers/tenhou6.py` | tenhou.net/6 JSON (Tenhou, Mahjong Soul via tensoul, Riichi City) → `GameLog`; rebuilds walls, replays with legality checks |
+| `importers/mjai.py` | mjai event logs → `GameLog` (used by BC) |
+| `importers/__main__.py` | CLI `mahjong-import` |
+| `mjai.py` | `MjaiWriter`, `export_log`, `MjaiAgent` (seat any mjai bot: feeds visible events, maps reactions back to actions) |
+| `mjai_bots.py` | `MortalBackend`, `mortal_agent(weights)`; needs `MORTAL_DIR`, `MORTAL_THREADS` |
+
+## Front ends
+
+| File | Role |
+|---|---|
+| `web/server.py` | stdlib `http.server`; one `Session` with a lock; `make_agent(kind)` builds seats; endpoints `GET /api/state`, `/api/odds`, `/api/log`; `POST /api/new`, `/api/act`, `/api/step`, `/api/continue`, `/api/reveal`, `/api/replay/{load,seek,close}` |
+| `web/static/` | `index.html`, `app.js` (plain JS, no build step), `style.css`, `tiles/*.svg` (public-domain art) |
+| `tui.py` | terminal viewer (`--watch`, `--replay`) |
+
+## Tests and benchmarks
+
+| Path | Covers |
+|---|---|
+| `tests/test_engine.py`, `test_rules.py`, `test_pao_renhou.py` | engine and rule scenarios on hand-built walls |
+| `tests/test_hand.py`, `test_tiles.py` | agari/shanten/waits vs the `mahjong` library, tile helpers |
+| `tests/test_native.py`, `test_scorer.py` | Python ↔ C++ parity, native scorer vs library |
+| `tests/test_agents.py`, `test_bots.py`, `test_arena.py` | agents, logs, every registered bot, tournaments/ratings |
+| `tests/test_rl.py`, `test_train.py`, `test_bc.py` | encoding/leaks/envs, PPO, BC |
+| `tests/test_import.py`, `test_mjai.py` | importers, mjai bridge (fixtures in `tests/data/`) |
+| `tests/test_web.py`, `test_odds.py`, `test_analytics.py` | GUI backend, win odds, stats |
+| `bench/` | `bench_random_play.py`, `bench_env.py` (`--native`), `bench_representation.py`, `test_micro.py` |
+| `examples/` | `selfplay_ppo.py` (minimal PPO), `mahjong_lib_examples.py` |
