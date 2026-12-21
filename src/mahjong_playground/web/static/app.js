@@ -596,6 +596,7 @@ function buildForm() {
   for (let p = 0; p < 4; p++) {
     hands.insertAdjacentHTML("beforeend", `<label>Seat ${p} hand <input id="sc-${p}" placeholder="up to 13 tiles"></label>`);
   }
+  Scenario.attach();
 }
 
 function newGame() {

@@ -301,3 +301,15 @@ table.h2h th.col span { display: inline-block; writing-mode: vertical-rl; transf
 .seat-desc div { max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid var(--side-line); border-radius: 6px; padding: 4px 10px; }
 .seat-desc p { margin: 6px 0; }
 #side select optgroup { font-weight: 600; }
+
+/* scenario tile editor */
+#sc-palette { margin: 6px 0 10px; --ts: 22px; }
+#sc-palette .sc-row { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 3px; }
+#sc-palette .tile, .sc-tiles .tile { cursor: pointer; }
+#sc-palette .tile:hover { transform: translateY(-2px); }
+#sc-palette .tile.sc-full { opacity: .3; }
+#sc-palette button:not(.tile) { margin-top: 4px; }
+.sc-tiles { display: flex; flex-wrap: wrap; gap: 2px; min-height: 4px; margin: -2px 0 6px; --ts: 20px; }
+#scenario label.sc-target { border-left: 3px solid var(--brass); padding-left: 6px; }
+#scenario .sc-count { float: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+#scenario input.sc-bad { border-color: var(--vermilion); box-shadow: 0 0 0 1px var(--vermilion); }
