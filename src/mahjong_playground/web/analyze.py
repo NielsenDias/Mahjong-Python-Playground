@@ -51,7 +51,10 @@ def _detect(text: str, opts: dict) -> tuple[str, list]:
     """(format, items): items are walls ``(wall, aka)`` or game records per format."""
     try:
         vals = _values(text)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as e:
+        if text[:1] in "{[":
+            raise ValueError(f"the pasted JSON is broken at line {e.lineno}, column {e.colno} "
+                             f"({e.msg}); is the log cut off?") from None  # fmt: skip
         vals = None
     if vals is None:
         order = opts.get("order", "majsoul")
@@ -106,7 +109,7 @@ def _load(fmt: str, item) -> tuple[GameLog, list[str] | None, list | None, str]:
 
 def _seat_names(names: list[str] | None, g: int, aliases: dict) -> list[str]:
     if names is None or len(set(names)) < 4 or not all(names):
-        return [f"Game {g + 1} seat {p}" for p in range(4)]
+        names = [f"Game {g + 1} seat {p}" for p in range(4)]
     return [str(aliases.get(n, n)) for n in names]
 
 
@@ -199,7 +202,9 @@ def analyze(text: str, opts: dict | None = None) -> dict:
 
 def _round(st: dict, start: int, res, stats: dict, names: list[str], aka: bool) -> dict:
     label = f"{WINDS[st['round_wind']]}{st['dealer'] + 1}-{st['honba']}"
-    return {"label": label, "dealer": st["dealer"], "start": start, "known": stats["known"],
+    # replay_at: one action in, so the replay shows this round, not the last one's result
+    return {"label": label, "dealer": st["dealer"], "start": start,
+            "replay_at": start + 1 if start else 0, "known": stats["known"],
             "dora_indicator": tiles_to_string([st["wall"][126]], aka),
             "seats": _rows(stats, names, st["wall"], aka), "result": res,
             "favour": stats["favour"]}  # fmt: skip

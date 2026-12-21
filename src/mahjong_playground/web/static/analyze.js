@@ -154,7 +154,7 @@ const Analyze = (() => {
         b.type = "button";
         b.textContent = "Replay";
         b.setAttribute("aria-label", `Replay ${rnd.label}`);
-        b.addEventListener("click", () => openReplay(game, rnd.start));
+        b.addEventListener("click", () => openReplay(game, rnd.replay_at));
         c.append(b);
       }
     }

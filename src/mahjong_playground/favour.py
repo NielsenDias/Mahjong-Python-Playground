@@ -91,8 +91,8 @@ def _null(n: int, seed: int) -> tuple[int, ...]:
     return tuple(out[:n])
 
 
-def start_shanten_null(n: int = 4000, seed: int = 0) -> list[int]:
-    """Starting shanten of ``n`` fair dealt hands (four seats per shuffled wall)."""
+def start_shanten_null(n: int = 20000, seed: int = 0) -> list[int]:
+    """Starting shanten of ``n`` fair dealt hands (four seats per shuffled wall; cached)."""
     return list(_null(n, seed))
 
 
@@ -103,8 +103,9 @@ def fair_deal_test(shantens: list[int], seed: int = 0) -> dict:
     (``start_shanten_null``), by convolution. ``p_better``: chance of a sum this low or
     lower; ``p_worse``: this high or higher."""
     null = start_shanten_null(seed=seed)
-    top = max(null)
-    pmf = [null.count(v) / len(null) for v in range(top + 1)]
+    # add-one smoothing over 0..6 shanten: a dealt tenpai is rare, never impossible
+    top = 6
+    pmf = [(null.count(v) + 1) / (len(null) + top + 1) for v in range(top + 1)]
     k = len(shantens)
     dist = [1.0]
     for _ in range(k):

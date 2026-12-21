@@ -58,3 +58,9 @@ def test_fair_deal_test_flags_dealt_tenpai_every_time():
     r = fair_deal_test(start_shanten_null(200, seed=99)[:40])
     assert r["p_better"] > 0.01 and r["p_worse"] > 0.01
     assert r["rounds"] == 40 and 2 < r["fair_mean"] < 4
+
+
+def test_fair_deal_never_says_impossible():
+    r = fair_deal_test([0])
+    assert 0 < r["p_better"] < 0.05
+    assert fair_deal_test([6])["p_worse"] > 0

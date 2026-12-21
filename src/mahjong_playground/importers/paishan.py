@@ -56,7 +56,17 @@ def parse_wall_text(text: str, order: str = "majsoul", dealer: int = 0) -> tuple
     if order not in ORDERS:
         raise ValueError(f"wall order must be one of {ORDERS}")
     clean = re.sub(r"[\s,]", "", text)
-    tiles = parse_tiles(clean)
+    tiles: list[int] = []
+    used: set[int] = set()
+    for m in re.finditer(r"(\d+)([mpsz])|(.)", clean):
+        if m.group(3) is not None:
+            raise ValueError(f"unexpected {m.group(3)!r} in the wall; read {len(tiles)} tiles")
+        for d in m.group(1):
+            try:
+                tiles += parse_tiles(d + m.group(2), used)
+            except ValueError:
+                raise ValueError(f"{d}{m.group(2)} is not a valid tile here (a fifth copy, or "
+                                 f"0z); read {len(tiles)} tiles before it") from None  # fmt: skip
     if len(tiles) != 136:
         raise ValueError(f"a wall has 136 tiles; read {len(tiles)}")
     aka = bool(re.search(r"0[mps]", clean))

@@ -109,3 +109,38 @@ def test_api_analyze_endpoint():
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_aliases_rename_unnamed_seats():
+    _g, gl = play_game([HeuristicAgent() for _ in range(4)], DEFAULT_RULES, 6)
+    text = "\n".join(json.dumps(e) for e in export_log(gl))
+    r = analyze(text, {"aliases": {"Game 1 seat 0": "Me"}})
+    assert "Me" in {a["name"] for a in r["accounts"]}
+    assert r["games"][0]["names"][0] == "Me"
+
+
+def test_truncated_log_error_is_short_and_names_json():
+    text = json.dumps(export_tenhou6(_log(0)))[:-200]
+    with pytest.raises(ValueError) as e:
+        analyze(text)
+    msg = str(e.value)
+    assert "JSON" in msg and len(msg) < 300
+
+
+@pytest.mark.parametrize("bad", ["1m" * 135, "1m" * 5 + "2m" * 131, "0z" + "1m" * 135])
+def test_bad_wall_error_counts_tiles(bad):
+    with pytest.raises(ValueError, match=r"read \d+") as e:
+        analyze(bad)
+    assert len(str(e.value)) < 300
+
+
+def test_replay_index_lands_on_the_round_not_the_last_result():
+    from mahjong_playground.web.server import Session
+
+    r = analyze(_log(1).to_json())
+    g = r["games"][0]
+    s = Session()
+    s.load_replay(g["log"])
+    for rnd in g["rounds"]:
+        s.seek(rnd["replay_at"])
+        assert s.view()["round_end"] is None
