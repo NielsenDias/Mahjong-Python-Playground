@@ -20,8 +20,9 @@ def _inits(xml: str) -> list[dict]:
     out = []
     for m in re.finditer(r"<INIT ([^>]*)/>", xml):
         a = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
-        out.append({"seed": [int(x) for x in a["seed"].split(",")], "oya": int(a["oya"]),
-                    "hai": [sorted(int(x) for x in a[f"hai{p}"].split(",")) for p in range(4)]})  # fmt: skip
+        hai = [sorted(int(x) for x in a[f"hai{p}"].split(",")) for p in range(4)]
+        seed = [int(x) for x in a["seed"].split(",")]
+        out.append({"seed": seed, "oya": int(a["oya"]), "hai": hai})
     return out
 
 
