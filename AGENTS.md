@@ -23,8 +23,8 @@ Main pieces:
 | RL interface | `encode.py`, `env.py`, `pz.py`, `rewards.py`, `evaluate.py` | 1697-float observations, vector envs, PettingZoo |
 | Training | `train/` | policy net, PPO (`mahjong-train`), behaviour cloning (`mahjong-bc`) |
 | Elo World | `arena/` | ~60 personality bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
-| Interop | `importers/`, `mjai.py`, `mjai_bots.py` | tenhou.net/6 + mjai import, mjai export, Mortal as a bot |
-| Front ends | `web/` (GUI), `tui.py` | play-testing, replays, win odds |
+| Interop | `importers/`, `exporters/`, `mjai.py`, `mjai_bots.py` | tenhou.net/6 + mjai import and export, Mortal as a bot |
+| Front ends | `web/` (GUI), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab |
 | Analytics | `stats.py`, `wall_analysis.py` | rates per agent, wall fairness |
 
 Paths above are under `src/mahjong_playground/` unless shown otherwise.

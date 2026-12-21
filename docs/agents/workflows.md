@@ -38,8 +38,11 @@ Branch from `main`, open the PR against `main`, put measured numbers in the body
    @register("my-bot", 2, "One-line description")
    def _my_bot(seed: int) -> Agent: ...
    ```
-2. Add a 3-line note to `arena/blurbs.py` (idea, why it could work, why not).
-3. `tests/test_bots.py` checks every registered bot automatically (legal, deterministic).
+2. Add a 3-line note to `arena/blurbs.py` (idea, why it could work, why not) and a long
+   description to `arena/descriptions.py` (the rules it follows, in plain words, at least
+   60 words; the GUI seat picker shows it).
+3. `tests/test_bots.py` checks every registered bot automatically (legal, deterministic);
+   `tests/test_descriptions.py` fails until the description exists.
 4. Rate it: `mahjong-eloworld --bots all --seeds 3 --workers 4 -o eloworld/full`
    (only its new games are played if the rules haven't changed). Optionally profile it:
    `mahjong-profile --bots my-bot --seeds 32 -o eloworld/profiles`.
@@ -75,10 +78,16 @@ Run long ones in the background with a log file. Output: `games.jsonl` (cache, a
 ## Touch the GUI
 
 - Backend: `web/server.py` (`Session` holds state under a lock; add endpoints in
-  `Handler.do_GET` / `do_POST`; seats come from `make_agent`). Frontend: plain JS in
-  `web/static/app.js`, no build step, no framework.
-- Run: `mahjong-gui` (or `python -m mahjong_playground.web`), open
-  http://127.0.0.1:8765. Backend tests: `tests/test_web.py`.
+  `Handler.do_GET` / `do_POST`; seats come from `make_agent`, the seat menu from
+  `web/seats.py`, the Results tab from `web/results.py`). Frontend: plain JS in
+  `web/static/` (`app.js` play view, `results.js`, `sound.js`, `scenario.js`), no build
+  step, no framework; new static files need a `<script>` tag in `index.html` and an entry
+  in `test_static_files_served`.
+- Run: `scripts/gui.sh` (adds Mortal and checkpoints as seats) or `mahjong-gui`, open
+  http://127.0.0.1:8765. Backend tests: `tests/test_web.py`, `tests/test_results.py`.
+- There is no JS test runner: check JS with `node --check`, and the rendered page with
+  headless Chromium (`chromium --headless=new --virtual-time-budget=8000 --screenshot=...`;
+  Firefox's headless screenshot doesn't wait for scripts).
 - The GUI must still start without torch, the C++ core, Mortal or Elo World results;
   those features hide themselves.
 

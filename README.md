@@ -60,12 +60,34 @@ print(game.scores, game.ranking, game.final_points)
 
 ```bash
 python -m mahjong_playground.web     # opens the GUI in your browser (http://127.0.0.1:8765)
+scripts/gui.sh                       # same, with Mortal weights and runs/*/best.pt as extra seats
 python -m mahjong_playground.tui     # minimal terminal view for debugging (--watch, --replay)
 ```
 
-The GUI runs in its own process: choose who sits in each seat (you or a bot), show all
-hands and the wall, watch bot-only games step by step with the heuristic bot's reasoning,
-set up a custom first hand, and download or replay game logs. With the C++ core installed, a **win odds** panel works like
+The GUI runs in its own process: choose who sits in each seat (you, any of the Elo World
+bots, or a network), show all hands and the wall, watch bot-only games step by step, set up
+a custom first hand, and download or replay game logs.
+
+- **Seats.** The seat menu lists every registered bot by tier, plus a **Networks** group:
+  `--bot mortal:PATH.pth` / `--bot ckpt:PATH.pt` (repeatable) add Mortal weights or our own
+  checkpoints. A network that can't load (no torch, no `MORTAL_DIR`, missing file) is shown
+  greyed out with the reason. `scripts/gui.sh` sets `MORTAL_DIR` and adds every `*.pth` in
+  `$MORTAL_WEIGHTS` (default `~/Documents/git/ext/weights`) and every `runs/*/best.pt`.
+  Each seat has a **How … plays** box that explains the bot's rules in full.
+- **Reasoning.** "Last moves" shows why bots chose their action: the heuristic's candidate
+  discards and their improving tiles, a checkpoint's top-3 policy probabilities and value,
+  and Mortal's top-3 Q-values (expected outcome scores, not probabilities).
+- **Results tab.** Elo World statistics from `--eloworld DIR` (default `eloworld/full`):
+  pick the bots to compare and the columns to show, and switch between **global** stats
+  (ratings from every game in the folder) and **head-to-head** (ratings refitted on only the
+  games where all four seats were picked bots), with a bar chart and a pairwise grid.
+- **Logs.** Download the game as a playground log, tenhou.net/6 JSON (opens in the
+  tenhou.net/6 viewer) or mjai events; **Open log…** reads all three.
+- **Sounds.** Discards, calls, riichi, wins and "your turn" have short sound effects,
+  synthesised in the browser with WebAudio (no audio files). Mute and volume sit under
+  the table controls.
+- **Scenario editor.** "Set up the first hand" takes tile strings or clicks on a tile
+  palette; it flags hands over 13 tiles and tiles used more than four times. With the C++ core installed, a **win odds** panel works like
 a chess engine's evaluation bar. From the current position, bots play the rest of the game a
 few hundred times, knowing every hand but not the wall. The panel shows each seat's chance to
 finish 1st (also shown on the table, next to each seat's score) and its chance to win the current
@@ -296,6 +318,7 @@ src/mahjong_playground/            engine package (engine, game, agents, runner,
 src/mahjong_playground/web/        local web GUI (stdlib HTTP server + static page)
 src/mahjong_playground/arena/      bot zoo, duplicate tournaments, ratings, reports, profiles
 src/mahjong_playground/importers/  tenhou.net/6 and mjai importers
+src/mahjong_playground/exporters/  tenhou.net/6 exporter (mjai export lives in mjai.py)
 src/mahjong_playground/train/      PyTorch: policy net, PPO, behaviour cloning
 cpp/                               C++ core (engine, scorer, vector env, native heuristic)
 tests/                             pytest suite (long fuzz runs use the `slow` marker)

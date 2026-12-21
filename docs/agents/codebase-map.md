@@ -84,6 +84,7 @@ bot name goes, and `mahjong-train --resume` can warm-start from a BC checkpoint.
 | `bots/base.py` | `SimpleBot` and helpers (`discard_options`, `dora_types`, `pond_counts`) |
 | `bots/tier1.py` … `tier4.py`, `book.py` | the bots: tier 1 no-brain, tier 2 shanten-based push/fold personalities, tier 3 single-yaku obsessions, tier 4 table politics / impressions, `book.py` textbook players (`riichi-book-one`) |
 | `blurbs.py` | 3-line strategy notes (idea / why it works / why not) for the profile PDF |
+| `descriptions.py` | `describe(name)`: long plain-language rules for every bot, shown in the GUI seat picker (tested to be ≥ 60 words each) |
 | `match.py` | duplicate jobs (`pair_jobs`: A B A B and B A B A per seed; `table_jobs`), `play_job`, multi-process `run()` with a `games.jsonl` cache keyed `seats#seed#rules_key` |
 | `rating.py` | pairwise wins → Bradley-Terry → Elo scale with bootstrap CIs; head-to-head `matrix` |
 | `report.py` | `summarize(records, bots)` → leaderboard rows + matrix; text and standalone HTML |
@@ -100,15 +101,19 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `importers/tenhou6.py` | tenhou.net/6 JSON (Tenhou, Mahjong Soul via tensoul, Riichi City) → `GameLog`; rebuilds walls, replays with legality checks |
 | `importers/mjai.py` | mjai event logs → `GameLog` (used by BC) |
 | `importers/__main__.py` | CLI `mahjong-import` |
-| `mjai.py` | `MjaiWriter`, `export_log`, `MjaiAgent` (seat any mjai bot: feeds visible events, maps reactions back to actions) |
+| `exporters/tenhou6.py` | `export_tenhou6(log)`: `GameLog` → tenhou.net/6 JSON (completed rounds only); round-trips through `importers/tenhou6.py` |
+| `mjai.py` | `MjaiWriter`, `export_log`, `MjaiAgent` (seat any mjai bot: feeds visible events, maps reactions back to actions; `mortal_action` maps Mortal's 46 Q-value slots to our actions for `last_info`) |
 | `mjai_bots.py` | `MortalBackend`, `mortal_agent(weights)`; needs `MORTAL_DIR`, `MORTAL_THREADS` |
 
 ## Front ends
 
 | File | Role |
 |---|---|
-| `web/server.py` | stdlib `http.server`; one `Session` with a lock; `make_agent(kind)` builds seats; endpoints `GET /api/state`, `/api/odds`, `/api/log`; `POST /api/new`, `/api/act`, `/api/step`, `/api/continue`, `/api/reveal`, `/api/replay/{load,seek,close}` |
-| `web/static/` | `index.html`, `app.js` (plain JS, no build step), `style.css`, `tiles/*.svg` (public-domain art) |
+| `web/server.py` | stdlib `http.server`; one `Session` with a lock; `make_agent(kind)` builds seats (any registry name, `mortal:`/`ckpt:` networks); `normalise_info` turns bot `last_info` into heuristic / policy / Q shapes; endpoints `GET /api/state`, `/api/odds`, `/api/log?format=playground\|tenhou6\|mjai`, `/api/bots`, `/api/eloworld?mode=global\|h2h&bots=`; `POST /api/new`, `/api/act`, `/api/step`, `/api/continue`, `/api/reveal`, `/api/replay/{load,seek,close}` (replay load accepts all three log formats); CLI `--eloworld DIR`, `--bot NAME` |
+| `web/seats.py` | seat catalog for the GUI: tiers + Networks group, friendly network labels, `network_status` (file / torch / `MORTAL_DIR` checks) |
+| `web/results.py` | `ResultsStore`: reads an Elo World `games.jsonl` (reloads when it changes, skips torn lines, current rules only); global and head-to-head views |
+| `web/static/` | `index.html`, `app.js` (play view), `results.js` (Results tab), `sound.js` (WebAudio effects), `scenario.js` (tile palette editor), `style.css`, `tiles/*.svg` (public-domain art); plain JS, no build step |
+| `scripts/gui.sh` | launcher: sets `MORTAL_DIR`, adds Mortal weights and `runs/*/best.pt` as `--bot` seats |
 | `tui.py` | terminal viewer (`--watch`, `--replay`) |
 
 ## Tests and benchmarks
