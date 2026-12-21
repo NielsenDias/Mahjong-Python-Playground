@@ -463,8 +463,9 @@ class Session:
             last = {"seat": p, "name": action_name(a)}
             if r is not None:
                 st.step(p, a, validate=False)
-                result = {"kind": r.kind, "winners": list(r.winners), "deltas": list(r.deltas),
-                          "state": state_view(st, 0, True)}  # fmt: skip
+                result = {"kind": r.kind, "winners": list(r.winners), "loser": r.loser,
+                          "deltas": list(r.deltas), "hands": [dict(h) for h in r.hands],
+                          "tenpai": list(r.tenpai), "state": state_view(st, 0, True)}  # fmt: skip
             else:
                 result = None
         return {

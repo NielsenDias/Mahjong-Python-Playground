@@ -48,6 +48,7 @@ function tileEl(id, opts = {}) {
 // "discard 6z" -> "discard Green", "daiminkan" -> "open kan" (#117)
 const VERBS = { daiminkan: "open kan", kyuushu: "abort (nine terminals)", tsumo: "tsumo (win)", ron: "ron (win)" };
 function prettyMove(name) {
+  if (/^kyuushu/.test(name || "")) return VERBS.kyuushu;
   return String(name || "").split(" ").map((w) => {
     const m = /^([0-9])([mpsz])$/.exec(w);
     if (!m) return VERBS[w] || w;
@@ -102,8 +103,8 @@ function render() {
   }
   renderCompass(s, viewer);
   renderPlates(s, viewer, v);
-  markLatestDiscard(s, viewer);
-  const myTurn = !replay && waiting.length > 0 && !v.round_end;
+  markLatestDiscard(s, viewer, v);
+  const myTurn = !replay && waiting.length > 0 && !v.round_end && !willAutoPass(v, legal);
   document.querySelector('.layer[data-pos="0"]').classList.toggle("my-turn", myTurn);
   $("#status").classList.toggle("my-turn", myTurn);
   renderActions(legal, me, s);
@@ -111,7 +112,7 @@ function render() {
   renderResult(v);
   renderOdds();
   requestOdds();
-  soundCues(prevView, v);
+  soundCues(prevView, v, willAutoPass(v, legal));
   autoPass(v, legal, me);
   renderHints(v, me);
   if (v.mode === "play" && v.over && prevView && !prevView.over) $("#new-game").open = true;
@@ -202,9 +203,13 @@ function renderPlates(s, viewer, v) {
 // The newest discard on the table: outline it, and drop it in when it just arrived (#113).
 let latest = null;     // {p, n, fresh}: seat that discarded last and its pond length then
 let latestLens = null; // pond lengths at the previous render
-function markLatestDiscard(s, viewer) {
+function markLatestDiscard(s, viewer, v) {
   const lens = s.seats.map((x) => x.discards.length);
-  if (latestLens) {
+  if (v.mode === "replay") { // the log says exactly who moved last
+    const la = v.last_action;
+    const stepped = prevView && prevView.mode === "replay" && v.index === prevView.index + 1;
+    latest = la && /^(discard|riichi)/.test(la.name) ? { p: la.seat, n: lens[la.seat], fresh: stepped } : null;
+  } else if (latestLens) {
     for (let p = 0; p < 4; p++) if (lens[p] === latestLens[p] + 1) latest = { p, n: lens[p], fresh: true };
   }
   if (latest && lens[latest.p] !== latest.n) latest = null; // new round or replay jump
@@ -412,7 +417,8 @@ function renderResult(v) {
   if ((r.kind === "ron" || r.kind === "tsumo") && winners.length) {
     const who = winners.map(nameOf).join(" and ");
     const verb = winners.length > 1 || who === "You" ? "win" : "wins";
-    h2.textContent = r.kind === "ron" ? `${who} ${verb} by ron from ${nameOf(r.loser)}` : `${who} ${verb} by tsumo`;
+    const from = r.loser >= 0 ? ` from ${nameOf(r.loser)}` : "";
+    h2.textContent = r.kind === "ron" ? `${who} ${verb} by ron${from}` : `${who} ${verb} by tsumo`;
   } else {
     h2.textContent = titles[r.kind] || r.kind;
   }
@@ -421,7 +427,8 @@ function renderResult(v) {
     const p = document.createElement("p");
     p.className = "yaku";
     const c = h.cost || {};
-    const pts = c.total ? `, ${c.total.toLocaleString()} points${c.kyoutaku_bonus ? " with riichi sticks" : ""}` : "";
+    const sticks = c.kyoutaku_bonus ? ` (incl. ${c.kyoutaku_bonus.toLocaleString()} from riichi sticks)` : "";
+    const pts = c.total ? `, ${c.total.toLocaleString()} points${sticks}` : "";
     const lead = winners.length > 1 ? `${nameOf(winners[i])}: ` : "";
     p.textContent = `${lead}${h.han} han ${h.fu} fu${h.yaku_level ? " (" + h.yaku_level + ")" : ""}${pts}: ${h.yaku.join(", ")}`;
     card.appendChild(p);
@@ -440,9 +447,11 @@ function renderResult(v) {
     const delta = document.createElement("span");
     const d = r.deltas[p];
     delta.className = "delta " + (d > 0 ? "plus" : d < 0 ? "minus" : "");
-    const after = st.seats[p].score; // the round's state already includes the deltas
+    // the state already includes the deltas, and a riichi deposit made this round
+    const after = st.seats[p].score;
+    const before = after - d + (st.seats[p].riichi ? 1000 : 0);
     delta.innerHTML = `<span class="d">${d > 0 ? "+" : ""}${d.toLocaleString()}</span>` +
-      `<span class="hint">${(after - d).toLocaleString()} → ${after.toLocaleString()}</span>`;
+      `<span class="hint">${before.toLocaleString()} → ${after.toLocaleString()}</span>`;
     const tiles = document.createElement("span");
     tiles.style.display = "flex";
     (st.seats[p].hand || []).forEach((id) => tiles.appendChild(tileEl(id)));
@@ -573,7 +582,7 @@ function actionSound(name) {
 }
 
 // Pick sounds by comparing successive views; jumps (replay seeks, new games) stay silent.
-function soundCues(prev, v) {
+function soundCues(prev, v, quietTurn = false) {
   if (!prev || prev === v || prev.mode !== v.mode || prev.seed !== v.seed) return;
   const fast = v.mode === "play" && Number($("#speed").max) - Number($("#speed").value) < 150;
   let step;
@@ -589,7 +598,7 @@ function soundCues(prev, v) {
       if (JSON.stringify(v.last[p]) !== JSON.stringify(prev.last[p])) name = v.last[p] && v.last[p].name;
     }
     end = v.round_end && v.round_end.result.kind;
-    if (!prev.waiting.length && v.waiting.length && !v.round_end) Sound.play("yourTurn");
+    if (!prev.waiting.length && v.waiting.length && !v.round_end && !quietTurn) Sound.play("yourTurn");
   }
   if (!step) return;
   if (end && !(prev.round_end)) Sound.play(end === "tsumo" || end === "ron" ? "win" : "roundEnd");
@@ -606,10 +615,16 @@ const typeName = (t) => tileName(t * 4 + 1);
 
 function renderHints(v, me) {
   const box = $("#hints");
-  const hints = showHints && v.mode === "play" && v.hints ? v.hints[String(me)] : null;
+  let hints = showHints && v.mode === "play" && v.hints ? v.hints[String(me)] : null;
   box.hidden = !hints;
   box.replaceChildren();
   if (!hints) return;
+  if (!hints.length) {
+    box.innerHTML = '<p class="hint">No discard makes you tenpai yet.</p>';
+    return;
+  }
+  const legalTypes = new Set((v.legal[String(me)] || []).filter((a) => a.kind === "discard").map((a) => a.tile >> 2));
+  hints = hints.filter((h) => legalTypes.has(h.tile)); // e.g. kuikae or riichi forbid some cuts
   if (!hints.length) {
     box.innerHTML = '<p class="hint">No discard makes you tenpai yet.</p>';
     return;
@@ -643,10 +658,16 @@ function renderHints(v, me) {
 let skipCalls = localStorage.getItem("mjp.skipCalls") === "1";
 const CALLS = new Set(["chi", "pon", "daiminkan"]);
 
+let autoPassed = null; // the view already auto-passed (render can run twice on one view)
+function willAutoPass(v, legal) {
+  if (!skipCalls || v.mode !== "play" || v.round_end || !legal.length) return false;
+  return legal.some((a) => a.kind === "pass") && legal.every((a) => a.kind === "pass" || CALLS.has(a.kind));
+}
+
 function autoPass(v, legal, seat) {
-  if (!skipCalls || v.mode !== "play" || v.round_end || !legal.length) return;
+  if (!willAutoPass(v, legal) || autoPassed === v) return;
+  autoPassed = v;
   const pass = legal.find((a) => a.kind === "pass");
-  if (!pass || !legal.every((a) => a.kind === "pass" || CALLS.has(a.kind))) return;
   setTimeout(() => { if (view === v) post("/api/act", { seat, action: pass.action }); }, 0);
 }
 

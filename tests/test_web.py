@@ -376,3 +376,18 @@ def test_static_files_served():
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_replay_round_end_names_the_loser_on_ron():
+    for seed in range(40):  # find a heuristic game with a ron
+        _g, log = play_game([HeuristicAgent() for _ in range(4)], seed=seed)
+        s = Session()
+        s.load_replay(log.to_dict())
+        for i in range(1, len(log.actions) + 1):
+            s.seek(i)
+            re = s.view()["round_end"]
+            if re and re["kind"] == "ron":
+                assert 0 <= re["loser"] < 4 and re["loser"] not in re["winners"]
+                assert re["hands"] and "tenpai" in re
+                return
+    pytest.fail("no ron found")
