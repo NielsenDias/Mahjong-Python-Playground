@@ -5,8 +5,14 @@ rules) and answers two questions with the same code as ``mahjong-eloworld``:
 
 - ``global``: ratings and stats from the whole field, rows filtered to the picked bots;
 - ``h2h``: everything re-computed from the games whose four seats are all picked bots.
+
+The website has no games cache (1.85 GB): ``SnapshotStore`` serves the global view from a
+small JSON snapshot (``write_snapshot``, committed as ``site/data/eloworld.json``) and
+answers head-to-head with a pointer to the app (#129).
 """
 
+import datetime
+import json
 import os
 
 from ..arena.games import Games
@@ -15,6 +21,26 @@ from ..arena.report import summarize
 from ..config import DEFAULT_RULES, RuleConfig
 
 MODES = ("global", "h2h")
+H2H_WEB = ("Head-to-head needs the full game data: download the app from GitHub to re-rate "
+           "any group of bots.")  # fmt: skip
+
+
+def _global_view(full: dict, bots: list[str], path: str) -> dict:
+    """Rows and grid of the picked bots, from a whole-field summary."""
+    known = {r["bot"] for r in full["leaderboard"]}
+    unknown = [b for b in bots if b not in known]
+    if unknown:
+        raise ValueError(f"no results for {', '.join(unknown)}")
+    picked = set(bots)
+    rows = [r for r in full["leaderboard"] if r["bot"] in picked]
+    order = [r["bot"] for r in rows]
+    m = full["matrix"]
+    idx = [m["bots"].index(b) for b in order]
+    matrix = {"bots": order}
+    for k in ("share", "points", "games"):
+        matrix[k] = [[m[k][i][j] for j in idx] for i in idx]
+    return {"mode": "global", "bots": order, "rows": rows, "matrix": matrix,
+            "games": full["games"], "dir": path}  # fmt: skip
 
 
 class ResultsStore:
@@ -72,22 +98,60 @@ class ResultsStore:
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
         full = self._global_summary()
-        known = {r["bot"] for r in full["leaderboard"]}
-        unknown = [b for b in bots if b not in known]
-        if unknown:
-            raise ValueError(f"no results for {', '.join(unknown)}")
-        picked = set(bots)
         if mode == "global":
-            rows = [r for r in full["leaderboard"] if r["bot"] in picked]
-            order = [r["bot"] for r in rows]
-            m = full["matrix"]
-            idx = [m["bots"].index(b) for b in order]
-            matrix = {"bots": order}
-            for k in ("share", "points", "games"):
-                matrix[k] = [[m[k][i][j] for j in idx] for i in idx]
-            games = full["games"]
-        else:
-            s = summarize(self._games.only(picked), list(bots), bootstrap=self.h2h_bootstrap)
-            rows, matrix, games = s["leaderboard"], s["matrix"], s["games"]
-        return {"mode": mode, "bots": [r["bot"] for r in rows], "rows": rows,
-                "matrix": matrix, "games": games, "dir": self.path}  # fmt: skip
+            return _global_view(full, bots, self.path)
+        _global_view(full, bots, self.path)  # same unknown-bot check
+        s = summarize(self._games.only(set(bots)), list(bots), bootstrap=self.h2h_bootstrap)
+        return {"mode": mode, "bots": [r["bot"] for r in s["leaderboard"]],
+                "rows": s["leaderboard"], "matrix": s["matrix"], "games": s["games"],
+                "dir": self.path}  # fmt: skip
+
+
+def write_snapshot(src_dir: str, out: str) -> dict:
+    """The whole-field results of a tournament folder as a small JSON file: its
+    ``summary.json`` when there is one, else summarised from ``games.jsonl``."""
+    path = os.path.join(src_dir, "summary.json")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            full = json.load(f)
+    else:
+        full = ResultsStore(src_dir)._global_summary()
+    snap = {"leaderboard": full["leaderboard"], "matrix": full["matrix"],
+            "games": full["games"], "rules": rules_key(DEFAULT_RULES),
+            "created": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d")}  # fmt: skip
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(snap, f, separators=(",", ":"))
+    return snap
+
+
+class SnapshotStore:
+    """``ResultsStore``'s interface over a snapshot file: global view only."""
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self._full: dict | None = None
+        try:
+            with open(path, encoding="utf-8") as f:
+                self._full = json.load(f)
+        except (OSError, ValueError):
+            self._full = None
+
+    def available(self) -> bool:
+        return bool(self._full and self._full.get("leaderboard"))
+
+    def bots(self) -> list[str]:
+        return [r["bot"] for r in self._full["leaderboard"]] if self.available() else []
+
+    def ratings(self) -> dict[str, int]:
+        if not self.available():
+            return {}
+        return {r["bot"]: r["elo"] for r in self._full["leaderboard"]}
+
+    def view(self, bots: list[str], mode: str) -> dict:
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+        if mode == "h2h":
+            raise ValueError(H2H_WEB)
+        if not self.available():
+            raise ValueError("no Elo World results")
+        return _global_view(self._full, bots, self.path)

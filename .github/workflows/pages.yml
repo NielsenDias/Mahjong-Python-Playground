@@ -1,0 +1,81 @@
+name: Pages
+
+# The website (#129): the playground in the browser (Pyodide + the C++ core built for
+# WebAssembly), published to GitHub Pages. See site/README.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pyodide-build
+          key: pyodide-build-0.39.4-xbuildenv-0.29.5-py${{ steps.py.outputs.python-version }}
+      - name: Pyodide toolchain
+        run: |
+          pip install pyodide-build==0.39.4
+          pyodide xbuildenv install 0.29.5
+          pyodide xbuildenv install-emscripten
+      - name: Core wheel for the browser
+        run: |
+          source ~/.cache/pyodide-build/.pyodide-xbuildenv-*/0.29.5/emsdk/emsdk_env.sh
+          pyodide build -o dist cpp
+      - name: Package wheel, mahjong wheel, tables
+        env:
+          MAHJONG_PLAYGROUND_CACHE: ${{ runner.temp }}/tables
+        run: |
+          pip wheel . --no-deps -w dist
+          pip download mahjong==2.3.0 --no-deps --only-binary=:all: -d dist
+          pip install -e .
+          python -c "import mahjong_playground.tables"
+      - name: Build the site
+        run: |
+          python site/build.py --out _site \
+            --core-wheel dist/mahjong_playground_core-*.whl \
+            --pkg-wheel dist/mahjong_playground-*.whl \
+            --mahjong-wheel dist/mahjong-2.3.0-*.whl \
+            --tables "$(ls "${{ runner.temp }}"/tables/tables_v*.pkl)"
+          du -sh _site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Smoke test in Pyodide under Node
+        timeout-minutes: 5
+        run: |
+          npm install --no-save pyodide@0.29.5
+          node --test site/web.test.mjs
+          node site/smoke.mjs _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

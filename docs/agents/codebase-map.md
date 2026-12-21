@@ -123,6 +123,9 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `web/analyze.py` | Analyze tab: fetches pasted game links/IDs, detects pasted walls / mjlog / tenhou.net/6 / mjai / playground logs, per-round favour, per-game totals, per-account fair-deal test; served by POST `/api/analyze` |
 | `web/results.py` | `ResultsStore`: reads an Elo World `games.jsonl` (reloads when it changes, skips torn lines, current rules only); global and head-to-head views |
 | `web/static/` | `index.html`, `app.js` (play view), `results.js` (Results tab), `analyze.js` (Analyze tab), `majsoul-capture.user.js` (Mahjong Soul userscript: saves the raw replay answer), `sound.js` (WebAudio effects), `scenario.js` (tile palette editor), `style.css`, `tiles/*.svg` (public-domain art); plain JS, no build step |
+| `web/odds_job.py` | website odds split into jobs: `position_json`, `odds_job(job)` (one worker's share of the samples), `merge_odds(parts)` |
+| `web/snapshot.py` | CLI: `results.write_snapshot(src, out)` writes the Elo World snapshot the website reads (`results.SnapshotStore`) |
+| `site/` | the website (#129): `build.py` assembles `_site/` (static GUI + wheels + gzipped tables + snapshot + config), `web.js` (browser transport: game worker, odds worker pool, loading and failure screens), `worker.js` (Pyodide worker), `smoke.mjs` (Node smoke test), `web.test.mjs`, `data/eloworld.json`; see `site/README.md` |
 | `scripts/gui.sh` | launcher: sets `MORTAL_DIR`, adds Mortal weights and `runs/*/best.pt` as `--bot` seats |
 | `tui.py` | terminal viewer (`--watch`, `--replay`) |
 

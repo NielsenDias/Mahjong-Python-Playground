@@ -17,6 +17,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,6 +32,12 @@ MAJSOUL_HELP = (
     "Mahjong Soul only shows replays to a logged-in player, so the Playground can't fetch "
     "them. Install the Playground's Mahjong Soul userscript (see the Analyze tab), open the "
     "replay in Mahjong Soul while logged in, and drop the file it saves here."
+)
+
+CITYLOGS_GUIDE = (
+    "The website can't reach CityLogs directly. Open https://rc.honk.li/, paste the Riichi "
+    "City log ID, press Submit, then copy the whole result here (or download the app, which "
+    "fetches it for you)."
 )
 
 _TENHOU = re.compile(r"\b(\d{10}gm-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{8})\b")
@@ -61,8 +68,29 @@ def parse_ref(text: str) -> GameRef | None:
     return None
 
 
+def _browser_get(url: str, timeout: float) -> bytes:
+    """GET from inside a Pyodide web worker: synchronous XHR (allowed in workers, and so is
+    a timeout there). Network failures and timeouts come back as ``OSError``."""
+    import js  # Pyodide only
+
+    xhr = js.XMLHttpRequest.new()
+    xhr.open("GET", url, False)
+    xhr.timeout = int(timeout * 1000)
+    xhr.overrideMimeType("text/plain; charset=x-user-defined")  # raw bytes as text
+    try:
+        xhr.send()
+    except Exception as e:  # pyodide.ffi.JsException: offline, CORS, timeout
+        raise OSError(str(e) or "network error") from None
+    if xhr.status != 200:
+        raise urllib.error.HTTPError(url, int(xhr.status), str(xhr.statusText), {}, None)  # type: ignore[arg-type]
+    return bytes(ord(c) & 0xFF for c in str(xhr.responseText))
+
+
 def http_get(url: str, data: bytes | None = None, timeout: float = 20) -> bytes:
-    """GET (or POST ``data`` as a form) with a generic User-Agent."""
+    """GET (or POST ``data`` as a form) with a generic User-Agent; in the browser (the
+    website), a GET through the worker's XHR."""
+    if sys.platform == "emscripten":
+        return _browser_get(url, timeout)
     req = urllib.request.Request(url, data=data, headers={"User-Agent": "mahjong-playground"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
@@ -90,6 +118,8 @@ def fetch_record(ref: GameRef, get: Getter = http_get) -> tuple[str, str]:
         if "<mjloggm" not in text[:200]:
             raise ImportError_(f"could not get the game from tenhou.net: no game {ref.id}")
         return "mjlog", text
+    if sys.platform == "emscripten":  # CityLogs sends no CORS header: guide instead
+        raise ImportError_(CITYLOGS_GUIDE)
     data = urllib.parse.urlencode({"log_id": ref.id}).encode()
     text = _get(get, "CityLogs (rc.honk.li)", CITYLOGS, data)
     try:

@@ -70,8 +70,8 @@ const Results = (() => {
     started = true;
     $("#rv-status").textContent = "Loading…";
     const [bots, first] = await Promise.all([
-      fetch("/api/bots").then((r) => r.json()),
-      fetch("/api/eloworld?mode=global").then((r) => r.json()),
+      api("/api/bots"),
+      api("/api/eloworld?mode=global"),
     ]);
     for (const b of bots.bots) catalog[b.name] = b;
     if (!first.available) {
@@ -184,10 +184,8 @@ const Results = (() => {
     $("#rv-status").textContent = "Computing…";
     const q = new URLSearchParams({ mode, bots: all.filter((b) => picked.has(b)).join(",") });
     try {
-      const res = await fetch("/api/eloworld?" + q);
-      const v = await res.json();
+      const v = await api("/api/eloworld?" + q);  // api() from app.js; throws on errors
       if (my !== seq) return;  // a newer request is on its way
-      if (!res.ok) throw new Error(v.error || res.statusText);
       data = v;
       const n = v.rows.length;
       const pairs = (n * (n - 1)) / 2;

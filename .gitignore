@@ -21,3 +21,9 @@ runs/
 eloworld/
 /data/
 logs/
+
+# website build (#129)
+_site/
+node_modules/
+package.json
+package-lock.json
