@@ -108,6 +108,9 @@ OddsResult odds(const Rules& rules, const uint8_t* wall, int round_wind, int dea
       throw std::invalid_argument("actions run past the end of the round");
     if (g.step(p, a, true)) throw std::invalid_argument("actions end the round");
   }
+#ifdef __EMSCRIPTEN__
+  threads = 1;  // no threads in the browser build (#129)
+#endif
   threads = std::max(1, std::min(threads, n));
   std::vector<Acc> accs(threads);
   std::vector<std::thread> pool;

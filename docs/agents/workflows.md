@@ -100,6 +100,23 @@ Profile first (`python -m cProfile -s tottime bench/bench_random_play.py --round
 compare against `docs/performance.md`, keep flat ints/lists, and prefer moving work into
 C++ over micro-optimising Python. Record new numbers in `docs/performance.md`.
 
+## Build the core for the browser
+
+The website (#129) runs the C++ core in Pyodide. Build the wheel with `pyodide-build`
+(Pyodide 0.29.5, Python 3.13):
+
+```bash
+uv venv --python 3.13 /tmp/pyo && . /tmp/pyo/bin/activate && uv pip install pyodide-build
+pyodide xbuildenv install 0.29.5 && pyodide xbuildenv install-emscripten
+source ~/.cache/pyodide-build/.pyodide-xbuildenv-*/0.29.5/emsdk/emsdk_env.sh
+pyodide build -o dist cpp    # → dist/*pyemscripten_2025_0_wasm32.whl
+```
+
+There are no threads in the browser: the CMake file skips `Threads` under Emscripten and
+`odds()` runs single-threaded there (same numbers as native with `threads=1`). Never add
+a code path that needs threads without a single-threaded fallback, in C++ or in Python
+(`ThreadPoolExecutor` can't start threads in Pyodide either).
+
 ## Import games or play Mortal
 
 - `mahjong-import record.json -o imported/` for tenhou.net/6 JSON; mjai logs via
