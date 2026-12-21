@@ -7,6 +7,7 @@ results file, and are offered only if they can load here.
 
 import importlib.util
 import os
+import sys
 
 from ..arena import BOTS
 from ..arena.descriptions import describe
@@ -66,6 +67,8 @@ def network_description(name: str) -> str:
 
 def network_status(name: str) -> tuple[bool, str]:
     """(can it load here, why not)."""
+    if sys.platform == "emscripten":  # the website (#129): networks need the app
+        return False, "only in the downloadable app"
     if not os.path.isfile(_path(name)):
         return False, f"file not found: {_path(name)}"
     if importlib.util.find_spec("torch") is None:
