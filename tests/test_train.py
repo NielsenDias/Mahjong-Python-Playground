@@ -90,7 +90,7 @@ def test_rule_overlays_on_a_checkpoint(tmp_path):
 
     p = tmp_path / "m.pt"
     save_checkpoint(str(p), PolicyNet(NetConfig(channels=8, blocks=1, hidden=16)))
-    name = f"ckpt:{p}?rules=defense,riichi,placement"
+    name = f"ckpt:{p}?rules=defense+riichi+placement"
     a = make(name)
     assert a.overlays == {"defense", "riichi", "placement"} and a.name == name
     rec = play_job(pair_jobs([name, "heuristic"], range(1))[0], FAST)
@@ -102,6 +102,10 @@ def test_rule_overlays_on_a_checkpoint(tmp_path):
     r = make(f"ckpt:{p}?rules=riichi")
     r.inner.act = lambda obs, mask: 0  # the network would rather discard
     assert r.act(None, (1 << RIICHI) | 1) == RIICHI
+    # bot lists are comma-separated, so several overlays must survive resolve()
+    from mahjong_playground.arena import resolve
+
+    assert resolve(f"{name},heuristic") == [name, "heuristic"]
 
 
 @pytest.mark.skipif(not native.available(), reason="needs the C++ core")

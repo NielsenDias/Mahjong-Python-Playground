@@ -2,6 +2,9 @@
 
 from types import SimpleNamespace
 
+import pytest
+
+from mahjong_playground import native
 from mahjong_playground.arena import make
 from mahjong_playground.arena.bots.plus import SAFE, BookLookahead, BookPlacement, kabe_danger
 from mahjong_playground.config import RuleConfig
@@ -79,9 +82,19 @@ class _Recorder(BookLookahead):
         return a
 
 
+@pytest.mark.skipif(not native.available(), reason="needs the C++ core")
 def test_lookahead_never_trades_speed():
     rec = _Recorder()
     rec.checked = 0
     agents = [rec, make("heuristic"), make("riichi-book-one"), make("heuristic")]
     Table(agents, RuleConfig(game_length="tonpuusen"), 7).play()
     assert rec.checked > 20
+
+
+def test_mawashi_checks_each_threat_on_its_own():
+    # 1z: genbutsu against seat 1, three copies unseen against seat 2 (danger 3 > SAFE)
+    bot = make("book-mawashi")
+    unseen = [4] * 34
+    unseen[27] = 3
+    obs = SimpleNamespace(discards=[[], [27], [], []], dora_indicators=[33 * 4])
+    assert bot._danger(obs, 27, [1, 2], unseen) == 3  # summed it would pass as 3 <= 2 * SAFE

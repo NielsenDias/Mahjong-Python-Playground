@@ -29,8 +29,9 @@ _HEUR = (
     "an open kan. Kyuushu whenever allowed. Always takes a win."
 )
 _HEUR_FOLD = (
-    "Default defence: when an opponent is in riichi and its own hand is not tenpai, it "
-    "folds, throwing the safest tile: tiles that opponent already threw (genbutsu), then "
+    "Default defence: when an opponent is in riichi and its own hand is two or more "
+    "tiles from tenpai, it folds (from one away it keeps pushing), throwing the safest "
+    "tile: tiles that opponent already threw (genbutsu), then "
     "honors with few copies left, then suji tiles, then the rest; it also passes every "
     "call while anyone is in riichi."
 )
@@ -195,7 +196,8 @@ DESCRIPTIONS: dict[str, str] = {
         "added kans only when they don't slow the hand; never an open kan. Riichi the "
         "moment a closed hand is tenpai, with the discard that leaves the most winning "
         "tiles. Declares kyuushu whenever allowed.\n\n"
-        "Defence: if an opponent is in riichi and it is not tenpai, it folds, throwing "
+        "Defence: if an opponent is in riichi and it is two or more tiles from tenpai, "
+        "it folds, throwing "
         "tiles that player discarded (genbutsu) first, then honors with at most one copy "
         "unseen, then suji (terminals, then 2/3/7/8, then middle tiles), then everything "
         "else, and it passes all calls while anyone is in riichi. Always takes a win."
@@ -310,7 +312,8 @@ DESCRIPTIONS: dict[str, str] = {
     ),
     "riichi-hater": (
         "Ignores riichi completely: a riichi is a bluff to it, so it keeps pushing and "
-        "calling. It respects only big open hands: it folds (when not tenpai) against an "
+        "calling. It respects only big open hands: it folds (when two or more from "
+        "tenpai) against an "
         "opponent who has three or more melds and is not in riichi.\n\n"
         + _HEUR
         + "\n\nAgainst a riichi it keeps discarding for speed and deals in often; it is "
@@ -338,11 +341,11 @@ DESCRIPTIONS: dict[str, str] = {
     "baseline": (
         "The reference player that bot profiles are measured against: a middle-of-the-"
         "road push/fold policy on top of the stock heuristic.\n\n"
-        "Before its 6th discard it only folds against a riichi when it is 3 or more "
+        "Before its 6th discard it only folds against a riichi when it is 4 or more "
         "tiles from tenpai, and it keeps calling. From the 6th to the 8th discard it "
-        "plays the stock heuristic: folds against riichi unless tenpai, passes calls "
+        "plays the stock heuristic: folds against riichi from two away, passes calls "
         "when threatened. From its 9th discard it also treats anyone with three or more "
-        "melds as a threat and folds against them unless tenpai. It never folds once in "
+        "melds as a threat and folds against them from two away. It never folds once in "
         "riichi.\n\n" + _HEUR
     ),
     "riichi-book-one": (
@@ -700,12 +703,12 @@ DESCRIPTIONS.update(
             "for everyone and give a replacement draw; skipping them is a small, almost "
             "neutral change that measures what the stock kan rule is worth."
         ),
-        "one-shanten-pusher": (
+        "two-shanten-pusher": (
             "The stock heuristic with braver defence: against a riichi it keeps pushing "
-            "when it is one tile away from tenpai and folds only from two or more away "
-            "(the stock bot folds whenever it isn't tenpai).\n\n" + _HEUR + "\n\nWhen it "
+            "when it is up to two tiles away from tenpai and folds only from three or more "
+            "away (the stock bot folds from two away).\n\n" + _HEUR + "\n\nWhen it "
             "does fold it throws the safest tile (genbutsu, then visible honors, then suji) "
-            "and passes calls while anyone is in riichi. Pushing at one away wins more "
+            "and passes calls while anyone is in riichi. Pushing at two away wins more "
             "races and deals in more often."
         ),
         "tenpai-folder": (
@@ -720,7 +723,10 @@ DESCRIPTIONS.update(
             "As dealer it never folds and never skips calls because of a riichi: the "
             "dealer gets 1.5 times the points and keeps the seat when it wins or is "
             "tenpai, so it fights every dealer hand. As a non-dealer it plays the stock "
-            "heuristic, folding against riichi unless tenpai.\n\n" + _HEUR + " " + _HEUR_FOLD
+            "heuristic, folding against riichi from two or more away.\n\n"
+            + _HEUR
+            + " "
+            + _HEUR_FOLD
         ),
         "late-dama": (
             "The stock heuristic with a riichi deadline: it declares riichi only before "
@@ -748,7 +754,7 @@ DESCRIPTIONS.update(
             "Against a riichi it only plays on with an expensive hand: if it holds fewer "
             "than two dora (counting red fives and dora in its melds) it folds even from "
             "tenpai, unless it is already in riichi. With two or more dora it follows the "
-            "stock rule (fold unless tenpai).\n\n" + _HEUR + "\n\nWhen it folds it throws "
+            "stock rule (fold from two or more away).\n\n" + _HEUR + "\n\nWhen it folds it throws "
             "genbutsu, then visible honors, then suji, and passes every call while anyone "
             "is in riichi."
         ),

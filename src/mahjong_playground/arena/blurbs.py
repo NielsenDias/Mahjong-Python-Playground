@@ -89,9 +89,9 @@ BLURBS: dict[str, tuple[str, str, str]] = {
         "Two-sided waits win roughly twice as often; this throws that away.",
     ),
     "baseline": (
-        "The reference: fast for six turns, careful after nine, folds without tenpai.",
+        "The reference: fast for six turns, careful after nine, folds from two away.",
         "Pushes when the risk is low and gets out of the way when hands are ready.",
-        "Folding every non-tenpai hand late gives up some winnable ones.",
+        "Folding every two-away hand late gives up some winnable ones.",
     ),
     "riichi-book-one": (
         "Plays by Riichi Book 1: efficient discards, riichi by default, push/fold by wait "
@@ -353,10 +353,10 @@ BLURBS.update(
             "No new dora for opponents and no rinshan risks.",
             "Free kans are small value; skipping them is close to neutral.",
         ),
-        "one-shanten-pusher": (
-            "Pushes against riichi at one away; folds only from two away.",
-            "One-shanten hands often reach tenpai in time and win the race.",
-            "Every push from one away risks a deal-in with no wait to show for it.",
+        "two-shanten-pusher": (
+            "Pushes against riichi up to two away; folds only from three away.",
+            "Hands two away still reach tenpai in time now and then and win the race.",
+            "Every push from two away risks a deal-in with little chance to win.",
         ),
         "tenpai-folder": (
             "Folds to riichi even from tenpai.",

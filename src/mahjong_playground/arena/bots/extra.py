@@ -6,7 +6,7 @@ Each bot changes one or two hooks of :class:`~.base.SimpleBot`, the stock heuris
 """
 
 from ...actions import DISCARD_AKA, PASS, PON, RON
-from ...agents import WIN_BITS
+from ...agents import WIN_BITS, dora_from_indicator
 from ...scoring import meld_types
 from ..registry import register
 from .base import SimpleBot, discard_options, dora_types
@@ -20,10 +20,11 @@ JUNCHAN = frozenset(t for t in range(27) if t % 9 in (0, 1, 2, 6, 7, 8))
 
 def _dora_count(obs) -> int:
     """Dora (by indicator) and red fives in hand and melds."""
-    dt = dora_types(obs)
+    # one entry per indicator: two indicators pointing at the same tile count it twice
+    dt = [dora_from_indicator(i >> 2) for i in obs.dora_indicators]
     n = sum(obs.counts[t] for t in dt) + bin(obs.aka).count("1")
     for kind, t, _f, red in obs.melds[obs.player]:
-        n += sum(x in dt for x in meld_types(kind, t)) + (1 if red else 0)
+        n += sum(dt.count(x) for x in meld_types(kind, t)) + (1 if red else 0)
     return n
 
 
@@ -98,8 +99,8 @@ class KanHater(_Personality):
         return None
 
 
-@register("one-shanten-pusher", 2, "Heuristic that pushes at one away; folds only from two away")
-class OneShantenPusher(_Personality):
+@register("two-shanten-pusher", 2, "Heuristic that pushes up to two away; folds from three away")
+class TwoShantenPusher(_Personality):
     def __init__(self, seed: int = 0) -> None:
         super().__init__(seed)
         self.fold_shanten = 2
@@ -109,7 +110,7 @@ class OneShantenPusher(_Personality):
 class TenpaiFolder(_Personality):
     def __init__(self, seed: int = 0) -> None:
         super().__init__(seed)
-        self.fold_shanten = 0
+        self.fold_shanten = -1  # folds when s_now - 1 >= -1, i.e. even from tenpai
 
 
 @register("dealer-pusher", 2, "Never folds as dealer; the stock heuristic otherwise")

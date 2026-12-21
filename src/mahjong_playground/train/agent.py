@@ -3,8 +3,9 @@
 Arena / evaluate / GUI use bot names of the form ``ckpt:PATH`` (greedy) or
 ``ckpt:PATH?sample`` (sample from the policy); see :func:`registry.make`.
 
-``?rules=a,b`` (also ``?sample&rules=...``) puts rule overlays from the plus bots
-(:mod:`~mahjong_playground.arena.bots.plus`, #125) on top of the network:
+``?rules=a+b`` (also ``?sample&rules=...``) puts rule overlays from the plus bots
+(:mod:`~mahjong_playground.arena.bots.plus`, #125) on top of the network. Overlays are
+joined with ``+``, not ``,``, because bot lists are comma-separated:
 
 - ``defense``: when riichi-book-one's push/fold says fold, fold with its kabe + mawashi
   tile choice (and skip calls) instead of asking the network;
@@ -109,7 +110,7 @@ class RuledAgent(Agent):
 
 
 def load_agent(spec: str, seed: int = 0) -> Agent:
-    """``PATH``, ``PATH?sample``, ``PATH?rules=a,b`` or ``PATH?sample&rules=a,b``. Models
+    """``PATH``, ``PATH?sample``, ``PATH?rules=a+b`` or ``PATH?sample&rules=a+b``. Models
     are cached per process (one per path)."""
     torch.set_num_threads(1)
     path, _, opt = spec.partition("?")
@@ -117,7 +118,7 @@ def load_agent(spec: str, seed: int = 0) -> Agent:
     overlays: set[str] = set()
     for part in parts:
         if part.startswith("rules="):
-            overlays |= {r for r in part[6:].split(",") if r}
+            overlays |= {r for r in part[6:].split("+") if r}
         elif part != "sample":
             raise ValueError(f"unknown checkpoint option {part!r} (sample, rules=...)")
     bad = overlays - set(OVERLAYS)

@@ -162,6 +162,15 @@ def test_cache_survives_torn_line(tmp_path):
     assert len(run(jobs, workers=1, cache=cache)) == 3
 
 
+@pytest.mark.parametrize("cut", ['"key": "rand', '"key": "random|x#1#ab"'])
+def test_cached_keys_skip_lines_torn_inside_or_after_the_key(tmp_path, cut):
+    from mahjong_playground.arena.match import cached_keys
+
+    cache = tmp_path / "g.jsonl"
+    cache.write_text('{"a": 1, "key": "k1"}\n{"seats": [], ' + cut)
+    assert cached_keys(str(cache)) == {"k1"}  # the torn game is not done: it gets replayed
+
+
 # --- compact game tables (#126) -------------------------------------------------------
 
 

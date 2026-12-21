@@ -71,7 +71,7 @@ when the core is not installed.
 | `model.py` | `NetConfig`, `PolicyNet` (residual 1-D conv over 34 tile columns, policy + value heads), `save_checkpoint` / `load_checkpoint` (`{"net", "state_dict", "meta"}`) |
 | `ppo.py` | `PPOConfig`, `Rollout`, `train()`; CLI `mahjong-train` (self-play or `--bots N` native heuristics, `--resume`) |
 | `bc.py` | behaviour cloning from mjai logs: `prepare` (replay games → compact `.npz`), `train` (policy = human move, value = return), `evaluate`; CLI `mahjong-bc` |
-| `agent.py` | `PolicyAgent`, `load_agent("PATH[?sample][&rules=defense,riichi,placement]")`: any checkpoint as an `Agent`, optionally wrapped in `RuledAgent` (plus-bot rule overlays); sets `last_info` (value, top-3 policy) |
+| `agent.py` | `PolicyAgent`, `load_agent("PATH[?sample][&rules=defense+riichi+placement]")`: any checkpoint as an `Agent`, optionally wrapped in `RuledAgent` (plus-bot rule overlays); sets `last_info` (value, top-3 policy) |
 
 BC and PPO checkpoints share the format, so `ckpt:runs/bc1/best.pt` works anywhere a
 bot name goes, and `mahjong-train --resume` can warm-start from a BC checkpoint.

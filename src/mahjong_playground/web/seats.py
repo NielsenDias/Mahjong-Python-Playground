@@ -53,7 +53,7 @@ def network_label(name: str) -> str:
     label = f"Network {parent}/{os.path.basename(path)}"
     for part in name.partition("?")[2].split("&"):
         if part.startswith("rules="):  # rule overlays (#125)
-            label += " + " + ", ".join(r for r in part[6:].split(",") if r)
+            label += " + " + ", ".join(r for r in part[6:].split("+") if r)
         elif part == "sample":
             label += " (sampled)"
     return label

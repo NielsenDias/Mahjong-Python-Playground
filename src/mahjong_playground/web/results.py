@@ -45,6 +45,8 @@ class ResultsStore:
 
     def _global_summary(self) -> dict:
         self._load()
+        if self._games is None:  # the cache vanished after available() was checked
+            raise ValueError("no Elo World results")
         if self._global is None:
             bots = sorted(self._games.names)
             self._global = summarize(self._games, bots, bootstrap=self.bootstrap)

@@ -203,7 +203,7 @@ of the game. It writes `log.csv`, periodic checkpoints and duplicate evaluations
 `--eval-opponents`. `--bots N` puts N native heuristic bots at every table (random seats
 each game); they play inside C++, so the env stays fast. Every option is a flag (`mahjong-train -h`). Any checkpoint can be a
 bot in the arena or evaluate as `ckpt:PATH` (greedy) or `ckpt:PATH?sample`;
-`ckpt:PATH?rules=defense,riichi,placement` (any subset, also `?sample&rules=...`) puts the
+`ckpt:PATH?rules=defense+riichi+placement` (any subset joined by `+`, also `?sample&rules=...`) puts the
 plus bots' rules on top of the network: riichi-book-one's push/fold with kabe + mawashi
 tile choice when it says fold, riichi whenever legal, last-hand placement sense. Memory use is
 about `envs x steps x 7 KB` for the rollout (~56 MB by default). On CPU expect ~2k

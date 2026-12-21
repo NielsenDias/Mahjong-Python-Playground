@@ -25,7 +25,7 @@ from .base import discard_options, dora_types
 from .book import RiichiBookOne
 from .tier2 import _others, _Personality
 
-try:  # the C++ core scores every discard in one call; without it Lookahead is a no-op
+try:  # the C++ core scores every discard in one call; Lookahead bots need it
     from mahjong_core import discard_eval as _discard_eval
 except ImportError:  # pragma: no cover - depends on the optional build
     _discard_eval = None
@@ -74,8 +74,11 @@ class Kabe:
 
 class Mawashi:
     def _danger(self, obs, t, threats, unseen):
-        d = super()._danger(obs, t, threats, unseen)
-        return 0 if d <= SAFE * len(threats) else d
+        base = super()._danger
+        # safe enough only if it is at most SAFE against every threat on its own
+        if all(base(obs, t, [q], unseen) <= SAFE for q in threats):
+            return 0
+        return base(obs, t, threats, unseen)
 
 
 class Placement:
@@ -115,9 +118,16 @@ class Placement:
 
 
 class Lookahead:
+    needs_core = True  # tests skip it without the C++ core
+
+    def __init__(self, *args, **kw) -> None:
+        if _discard_eval is None:  # never silently play as the base bot under its name
+            raise RuntimeError("lookahead bots need the C++ core (pip install ./cpp)")
+        super().__init__(*args, **kw)
+
     def act(self, obs, mask):
         a = super().act(obs, mask)
-        if a >= RIICHI or obs.phase == CALL or _discard_eval is None:
+        if a >= RIICHI or obs.phase == CALL:
             return a
         p = obs.player
         c, k = obs.counts[:], obs.keys[:]
