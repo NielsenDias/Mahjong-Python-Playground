@@ -89,8 +89,10 @@ def test_round_favour_single_thread_needs_no_pool(monkeypatch):
     # Pyodide can't start threads; threads=1 must not create an executor
     setup, known = _partial_round()  # existing helper or a tenhou6 fixture round
     want = favour.round_favour(setup, RuleConfig(), known, seed=3, threads=4)
+
     def boom(*a, **k):
         raise RuntimeError("can't start new thread")
+
     monkeypatch.setattr(favour, "ThreadPoolExecutor", boom)
     got = favour.round_favour(setup, RuleConfig(), known, seed=3, threads=1)
     assert got == want

@@ -3,6 +3,7 @@
 import json
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -416,3 +417,53 @@ def test_replay_round_end_names_the_loser_on_ron():
                 assert re["hands"] and "tenpai" in re
                 return
     pytest.fail("no ron found")
+
+
+def _http(base: str, method: str, path: str, body=None):
+    data = None if method == "GET" else json.dumps(body or {}).encode()
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(base + path, data=data))
+        return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, json.load(e)
+
+
+def test_dispatch_matches_http():
+    # the website's worker calls dispatch(); the local server must answer the same (#129)
+    from mahjong_playground.wall_analysis import wall_for_seed
+    from mahjong_playground.web.api import dispatch
+
+    cfg = {"seed": 4, "seats": ["heuristic"] * 4}
+    calls = [("POST", "/api/new", cfg), ("POST", "/api/step", {}), ("POST", "/api/step", {}),
+             ("POST", "/api/step", {}), ("GET", "/api/state", None), ("GET", "/api/bots", None),
+             ("GET", "/api/eloworld?mode=global", None),
+             ("POST", "/api/analyze", {"text": json.dumps(wall_for_seed(3))}),
+             ("POST", "/api/act", {"seat": 0, "action": 999}),
+             ("GET", "/api/nothing", None), ("POST", "/api/nothing", {})]  # fmt: skip
+    httpd = server.serve(port=0, open_browser=False)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        via_http = [_http(base, m, p, b) for m, p, b in calls]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    s = Session()
+    via_dispatch = []
+    for m, p, b in calls:
+        path, _, q = p.partition("?")
+        query = urllib.parse.parse_qs(q)
+        status, obj = dispatch(s, server.STORE, m, path, query, b)
+        via_dispatch.append((status, json.loads(json.dumps(obj))))
+    assert [c for c, _ in via_dispatch] == [200] * 8 + [400, 404, 404]
+    assert via_dispatch == via_http
+
+
+def test_view_for_a_given_seat():
+    s = Session()
+    s.new({"seed": 2, "seats": ["human", "human", "heuristic", "heuristic"], "reveal": False})
+    v0, v1 = s.view(), s.view(1)
+    assert v0["viewer"] == 0 and v1["viewer"] == 1
+    seats0, seats1 = v0["state"]["seats"], v1["state"]["seats"]
+    assert seats0[0]["hand"] and seats1[1]["hand"]
+    assert seats1[0]["hand"] is None and seats0[1]["hand"] is None  # each sees only their own

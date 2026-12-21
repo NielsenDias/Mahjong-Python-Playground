@@ -46,9 +46,10 @@ from ..log import WIND_NAMES, GameLog, rules_from_dict
 from ..runner import Table
 from ..scoring import meld_types
 from ..testing import make_wall
+from .api import dispatch
 from .hints import discard_hints
-from .results import MODES, ResultsStore
-from .seats import NETWORK_PREFIXES, network_status, seat_catalog
+from .results import ResultsStore
+from .seats import NETWORK_PREFIXES, network_status
 
 STATIC = Path(__file__).parent / "static"
 RED_IDS = (16, 52, 88)
@@ -313,21 +314,24 @@ class Session:
             raise ValueError("illegal action")
         self._apply(p, a)
 
-    def view(self) -> dict:
+    def view(self, viewer: int | None = None) -> dict:
+        """The GUI's view for ``viewer`` (a seat; ``None``: the first human, as before)."""
         g = self.game
         st = g.state
         if self.replay is not None:
             return self._replay_view()
+        if viewer is None:
+            viewer = self.viewer()
         humans = self.humans()
         waiting = [p for p in g.to_act() if p in humans]
         v = {
             "mode": "play",
             "kinds": self.kinds,
             "names": [a.name for a in self.table.agents],
-            "viewer": self.viewer(),
+            "viewer": viewer,
             "reveal": self.reveal,
             "over": g.over,
-            "state": state_view(st, self.viewer(), self.reveal),
+            "state": state_view(st, viewer, self.reveal),
             "round_end": self.round_end,
             "waiting": waiting,
             # discard hints (#119): own hand + public tiles only, for humans about to discard
@@ -486,37 +490,6 @@ STORE: ResultsStore | None = None
 EXTRA_BOTS: list[str] = []
 
 
-LOG_FORMATS = ("playground", "tenhou6", "mjai")
-
-
-def export_log_as(log: GameLog, fmt: str):
-    """The game log as playground JSON, a tenhou.net/6 record or an mjai event list."""
-    if fmt == "tenhou6":
-        from ..exporters import export_tenhou6
-
-        return export_tenhou6(log)
-    if fmt == "mjai":
-        from ..mjai import export_log
-
-        return export_log(log)
-    return log.to_dict()
-
-
-def bots_view() -> dict:
-    return {"bots": seat_catalog(EXTRA_BOTS, STORE.ratings() if STORE else {})}
-
-
-def eloworld_view(query: dict) -> dict:
-    if STORE is None or not STORE.available():
-        return {"available": False, "dir": STORE.path if STORE else None}
-    mode = (query.get("mode") or ["global"])[0]
-    names = [b for b in (query.get("bots") or [""])[0].split(",") if b]
-    v = STORE.view(names or STORE.bots(), mode)
-    v["available"] = True
-    v["modes"] = list(MODES)
-    return v
-
-
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css",
          ".svg": "image/svg+xml", ".md": "text/plain"}  # fmt: skip
 
@@ -538,39 +511,13 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj).encode(), "application/json")
 
     def do_GET(self) -> None:
-        path = self.path.split("?")[0]
-        s = SESSION
-        if path == "/api/state":
-            with s.lock:
-                self._json(s.view())
+        url = urlsplit(self.path)
+        if url.path.startswith("/api/"):
+            status, obj = dispatch(SESSION, STORE, "GET", url.path, parse_qs(url.query),
+                                   extra_bots=EXTRA_BOTS)  # fmt: skip
+            self._json(obj, status)
             return
-        if path == "/api/odds":
-            with s.lock:
-                got = s.odds_position()
-            if got is None:
-                self._json({"available": False})
-                return
-            with s.odds_lock:  # computed outside the session lock: bots keep playing
-                self._json(s.odds_view(*got))
-            return
-        if path == "/api/bots":
-            self._json(bots_view())
-            return
-        if path == "/api/eloworld":
-            try:
-                self._json(eloworld_view(parse_qs(urlsplit(self.path).query)))
-            except ValueError as e:
-                self._json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
-            return
-        if path == "/api/log":
-            fmt = (parse_qs(urlsplit(self.path).query).get("format") or ["playground"])[0]
-            if fmt not in LOG_FORMATS:
-                self._json({"error": f"format must be one of {LOG_FORMATS}"},
-                           HTTPStatus.BAD_REQUEST)  # fmt: skip
-                return
-            with s.lock:
-                self._json(export_log_as(s.table.log, fmt))
-            return
+        path = url.path
         if path == "/":
             path = "/index.html"
         f = (STATIC / path.lstrip("/")).resolve()
@@ -586,40 +533,9 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             self._json({"error": "invalid JSON"}, HTTPStatus.BAD_REQUEST)
             return
-        s = SESSION
-        path = self.path
-        if path == "/api/analyze":  # no session state: runs outside the lock (#132)
-            from .analyze import analyze
-
-            try:
-                self._json(analyze(str(body.get("text") or ""), body.get("opts") or {}))
-            except (ValueError, TypeError) as e:
-                self._json({"error": str(e) or type(e).__name__}, HTTPStatus.BAD_REQUEST)
-            return
-        try:
-            with s.lock:
-                if path == "/api/new":
-                    s.new(body)
-                elif path == "/api/act":
-                    s.act(int(body["seat"]), int(body["action"]))
-                elif path == "/api/step":
-                    s.step_bot()
-                elif path == "/api/continue":
-                    s.round_end = None
-                elif path == "/api/reveal":
-                    s.reveal = bool(body.get("reveal"))
-                elif path == "/api/replay/load":
-                    s.load_replay(body)
-                elif path == "/api/replay/seek":
-                    s.seek(int(body["index"]))
-                elif path == "/api/replay/close":
-                    s.replay = None
-                else:
-                    self._json({"error": "unknown endpoint"}, HTTPStatus.NOT_FOUND)
-                    return
-                self._json(s.view())
-        except (ValueError, KeyError, TypeError) as e:
-            self._json({"error": str(e) or type(e).__name__}, HTTPStatus.BAD_REQUEST)
+        url = urlsplit(self.path)
+        status, obj = dispatch(SESSION, STORE, "POST", url.path, parse_qs(url.query), body)
+        self._json(obj, status)
 
 
 def serve(port: int = 8765, open_browser: bool = True, host: str = "127.0.0.1",
