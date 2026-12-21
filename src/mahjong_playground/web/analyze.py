@@ -79,8 +79,9 @@ def _detect(text: str, opts: dict) -> tuple[str, list]:
                 raise ValueError("a wall is a list of the 136 tile ids 0..135, each once")
             return "engine-wall", [(v, True)]
         vals = v
-    if any(isinstance(x, dict) and x.get("format") == "majsoul-record" for x in vals):
-        raise ValueError("this is a Mahjong Soul record saved by the bookmark: reading these "
+    if any(isinstance(x, dict) and str(x.get("format", "")).startswith("majsoul-")
+           for x in vals):  # fmt: skip
+        raise ValueError("this is a Mahjong Soul record saved by the userscript: reading these "
                          "is not supported yet (coming soon)")  # fmt: skip
     if vals and all(isinstance(x, dict) and isinstance(x.get("log"), list) for x in vals):
         return "tenhou6", vals

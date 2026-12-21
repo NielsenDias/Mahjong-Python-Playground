@@ -84,10 +84,10 @@ def test_fetch_errors_name_the_site():
         fetch_record(GameRef("tenhou", TENHOU), html_page)
 
 
-def test_majsoul_explains_the_bookmark():
+def test_majsoul_explains_the_userscript():
     with pytest.raises(ImportError_) as e:
         fetch_record(GameRef("majsoul", MS), lambda u, d: pytest.fail("no network for majsoul"))
-    assert str(e.value) == MAJSOUL_HELP and "bookmark" in MAJSOUL_HELP
+    assert str(e.value) == MAJSOUL_HELP and "userscript" in MAJSOUL_HELP
 
 
 @pytest.mark.parametrize("text", [
@@ -96,7 +96,7 @@ def test_majsoul_explains_the_bookmark():
     f"https://game.maj-soul.com/1/?paipu={MS}",
 ])  # fmt: skip
 def test_any_mahjong_soul_link_is_mahjong_soul(text):
-    # obfuscated (hidden-name) links and seat suffixes still get the bookmark help
+    # obfuscated (hidden-name) links and seat suffixes still get the userscript help
     ref = parse_ref(text)
     assert ref is not None and ref.client == "majsoul"
 

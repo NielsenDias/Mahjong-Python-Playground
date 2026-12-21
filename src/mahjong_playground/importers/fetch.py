@@ -6,7 +6,8 @@
 - Riichi City: CityLogs (``https://rc.honk.li/api/log``, form field ``log_id``), which
   answers with a tenhou.net/6 record (no login);
 - Mahjong Soul: replays are only served to a logged-in game client, so there is no
-  fetch; the user saves the record with the "Send to Mahjong Playground" bookmark.
+  fetch; the user saves the record with the Playground's userscript
+  (``web/static/majsoul-capture.user.js``).
 
 Only the game ID is sent, to the game's own site or to CityLogs.
 """
@@ -28,9 +29,8 @@ TENHOU_LOG = "https://tenhou.net/0/log/?{}"
 CITYLOGS = "https://rc.honk.li/api/log"
 MAJSOUL_HELP = (
     "Mahjong Soul only shows replays to a logged-in player, so the Playground can't fetch "
-    'them. Use the "Send to Mahjong Playground" bookmark (see the Analyze tab): open the '
-    "replay in Mahjong Soul while logged in, click the bookmark, then paste or drop the "
-    "saved file here."
+    "them. Install the Playground's Mahjong Soul userscript (see the Analyze tab), open the "
+    "replay in Mahjong Soul while logged in, and drop the file it saves here."
 )
 
 _TENHOU = re.compile(r"\b(\d{10}gm-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{8})\b")

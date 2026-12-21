@@ -86,7 +86,7 @@ a custom first hand, and download or replay game logs.
   (ratings from every game in the folder) and **head-to-head** (ratings refitted on only the
   games where all four seats were picked bots), with a bar chart and a pairwise grid.
 - **Analyze tab.** Paste a **game link or ID** (Tenhou, Riichi City; Mahjong Soul through
-  a bookmark, see below), or paste (or drop) a wall or up to 20 game logs, and see which
+  a userscript, see below), or paste (or drop) a wall or up to 20 game logs, and see which
   seats the walls favoured (#132, #129). Tenhou games get **complete walls**, rebuilt from
   the shuffle seed Tenhou stores in every record. It reads Tenhou mjlog XML, tenhou.net/6 JSON (one record, a list, or several pasted
   together; see "Import games from other clients" below for exporting from each client),
@@ -160,9 +160,10 @@ link…** in the Play tab:
 - **Riichi City**: a game ID (`d1qevh46mcid4gc9cop0`, a trailing `@1` is fine) is converted
   by [CityLogs](https://rc.honk.li/). No wall in these records: about 100 of 136 tiles known.
 - **Mahjong Soul**: replays are served only to a logged-in player, so links can't be
-  fetched. Drag **Send to Mahjong Playground** (Analyze tab → "Mahjong Soul games") to the
-  bookmarks bar, open the replay in Mahjong Soul and click it: it saves the record from
-  your own game tab (`web/static/majsoul-helper.js`); drop that file into Analyze.
+  fetched, and the new web client hides its internals from bookmarklets. Install the
+  userscript `web/static/majsoul-capture.user.js` (Analyze tab → "Mahjong Soul games") in
+  Violentmonkey or Tampermonkey; when you open a replay it saves the game record from your
+  own tab. Reading those files is coming next (the Analyze tab says so for now).
 
 Only the game ID is sent, to the game's own site or to CityLogs.
 

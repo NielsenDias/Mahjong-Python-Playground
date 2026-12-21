@@ -194,9 +194,9 @@ def test_analyze_pasted_mjlog_xml():
     assert "source" not in r
 
 
-def test_analyze_majsoul_link_explains_bookmark(monkeypatch):
+def test_analyze_majsoul_link_explains_userscript(monkeypatch):
     _fake_fetch(monkeypatch)
-    with pytest.raises(ValueError, match="bookmark"):
+    with pytest.raises(ValueError, match="userscript"):
         analyze(MS_LINK)
 
 
@@ -221,19 +221,24 @@ def test_replay_loads_a_tenhou_link_and_an_mjlog(monkeypatch):
     assert s.replay["log"].source["wall"] == "tenhou-seed"
     s.load_replay({"mjlog": MJLOG})
     assert len(s.replay["log"].rounds) == MJLOG.count("<INIT")
-    with pytest.raises(ValueError, match="bookmark"):
+    with pytest.raises(ValueError, match="userscript"):
         s.load_replay({"text": MS_LINK})
 
 
-def test_majsoul_record_file_is_recognised():
-    # the bookmark's saved file: say what it is until the record importer lands (#129)
-    rec = json.dumps({"format": "majsoul-record", "uuid": "x", "rounds": []})
+@pytest.mark.parametrize("fmt", ["majsoul-raw", "majsoul-record"])
+def test_majsoul_record_file_is_recognised(fmt):
+    # the userscript's saved file: say what it is until the record importer lands (#129)
+    rec = json.dumps({"format": fmt, "uuid": "x", "response": ""})
     with pytest.raises(ValueError, match="Mahjong Soul record"):
         analyze(rec)
 
 
-def test_bookmarklet_source_is_void():
-    # a javascript: URL whose value isn't undefined may replace the game page
-    src = Path(__file__).parents[1] / "src/mahjong_playground/web/static/majsoul-helper.js"
-    code = [ln for ln in src.read_text().splitlines() if not ln.strip().startswith("//")]
-    assert code[0].startswith("void ")
+def test_majsoul_userscript_is_offered():
+    # the new Mahjong Soul client hides its internals: a document-start userscript, not a
+    # bookmarklet (#129)
+    static = Path(__file__).parents[1] / "src/mahjong_playground/web/static"
+    us = (static / "majsoul-capture.user.js").read_text()
+    assert "@run-at       document-start" in us and "mahjongsoul.game.yo-star.com" in us
+    assert not (static / "majsoul-helper.js").exists()
+    html = (static / "index.html").read_text()
+    assert 'href="majsoul-capture.user.js"' in html and "bookmark" not in html.lower()

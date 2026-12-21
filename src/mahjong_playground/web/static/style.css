@@ -418,4 +418,3 @@ table.az input { width: 9em; font: 13px var(--sans); }
 .az-help dd { margin: 2px 0 0 0; color: var(--ink); max-width: 80ch; }
 .az-ms { margin-top: 6px; font-size: 13px; }
 .az-ms ol { margin: 4px 0 0 18px; padding: 0; }
-.az-ms .bookmarklet { display: inline-block; padding: 1px 8px; border: 1px dashed var(--brass); border-radius: 4px; text-decoration: none; cursor: grab; }

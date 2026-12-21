@@ -250,23 +250,7 @@ const Analyze = (() => {
     run();
   }
 
-  // the Mahjong Soul helper as a bookmarklet: the readable source minus comment lines
-  async function bookmarklet() {
-    try {
-      const src = await (await fetch("majsoul-helper.js")).text();
-      const code = src.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
-      $("#az-ms-bookmark").href = "javascript:" + encodeURIComponent(code);
-    } catch (_e) {
-      $("#az-ms-bookmark").removeAttribute("href");
-    }
-  }
-
   function start() {
-    bookmarklet();
-    $("#az-ms-bookmark").addEventListener("click", (e) => {
-      e.preventDefault();
-      status("Drag the link to your bookmarks bar, then click it on a Mahjong Soul replay.");
-    });
     $("#az-run").addEventListener("click", () => { aliases = {}; run(); });
     $("#az-files").addEventListener("change", (e) => {
       if (e.target.files.length) readFiles(e.target.files);

@@ -19,7 +19,7 @@
   </header>
   <div class="az-input">
     <label class="sr" for="az-text">Game link or ID, game logs, or a wall</label>
-    <textarea id="az-text" rows="6" spellcheck="false" placeholder="https://tenhou.net/0/?log=2026122000gm-00a9-0000-40448f13 · a Riichi City ID like d1qevh46mcid4gc9cop0 · a Mahjong Soul record saved with the bookmark below · tenhou.net/6 JSON, Tenhou mjlog XML, mjai lines, a playground log, or a 136-tile wall like 1m5p0s7z…"></textarea>
+    <textarea id="az-text" rows="6" spellcheck="false" placeholder="https://tenhou.net/0/?log=2026122000gm-00a9-0000-40448f13 · a Riichi City ID like d1qevh46mcid4gc9cop0 · a Mahjong Soul record saved by the userscript below · tenhou.net/6 JSON, Tenhou mjlog XML, mjai lines, a playground log, or a 136-tile wall like 1m5p0s7z…"></textarea>
     <div class="row">
       <button type="button" id="az-run">Analyze</button>
       <label class="az-file">Open files <input type="file" id="az-files" multiple accept=".json,.jsonl,.txt,.log,.xml,.mjlog"></label>
@@ -27,11 +27,12 @@
     </div>
     <details class="az-ms" id="az-ms">
       <summary>Mahjong Soul games</summary>
-      <p>Mahjong Soul only shows replays to a logged-in player, so a link alone can't be fetched. This bookmark saves the record from your own game tab:</p>
+      <p>Mahjong Soul only shows replays to a logged-in player, so a link alone can't be fetched. A small userscript saves the record from your own game tab:</p>
       <ol>
-        <li>Drag <a id="az-ms-bookmark" class="bookmarklet" href="#" title="Drag me to the bookmarks bar">Send to Mahjong Playground</a> to your bookmarks bar.</li>
-        <li>Open the replay in Mahjong Soul (logged in) and click the bookmark. It saves <code>majsoul-….json</code>; nothing is sent anywhere except the record request to Mahjong Soul.</li>
-        <li>Drop or paste that file here.</li>
+        <li>Install a userscript manager such as Violentmonkey or Tampermonkey (Firefox or Chrome).</li>
+        <li>Install <a href="majsoul-capture.user.js" target="_blank" rel="noopener">the Mahjong Playground userscript</a> (your manager offers to install it when you open the link).</li>
+        <li>Open or reload the replay in Mahjong Soul (logged in). It saves <code>majsoul-….json</code>; nothing is sent anywhere.</li>
+        <li>Drop that file here.</li>
       </ol>
     </details>
     <details class="az-wall-opts">

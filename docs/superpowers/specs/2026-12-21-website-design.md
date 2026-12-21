@@ -240,6 +240,14 @@ to type there. Findings from checking each client (2026-12-21):
   T/U/V/W, discards D/E/F/G, N calls, REACH, DORA, AGARI, RYUUKYOKU) into the same
   `ImportResult` as `tenhou6.py`, plus the full walls from the seed (the engine's wall
   layout is filled from `yama`; parity is checked by replaying every round).
+- **Update (2026-12-21): userscript, not a bookmark.** Mahjong Soul's web client is now a
+  Unity build (4.0.13) without the `app` / `net` / `GameMgr` globals, and a bookmark runs
+  after the game's WebSocket is open, so the bookmark below cannot work. Instead a
+  `document-start` userscript (`web/static/majsoul-capture.user.js`, Violentmonkey or
+  Tampermonkey) wraps the page's WebSocket, matches the `.lq.Lobby.fetchGameRecord`
+  request to its response by index, and saves the raw response (base64, `"format":
+  "majsoul-raw"`, plus the `data_url` file for older records). Python decodes the protobuf
+  by field numbers. The original bookmark plan follows for the record.
 - **Mahjong Soul helper bookmark:** the page offers a bookmarklet ("Send to Mahjong
   Playground"). The user drags it to the bookmarks bar once. On a Mahjong Soul replay
   tab, logged in, clicking it asks the game client for that record

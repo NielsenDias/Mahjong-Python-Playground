@@ -104,7 +104,7 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `importers/tenhou6.py` | tenhou.net/6 JSON (Tenhou, Mahjong Soul via tensoul, Riichi City) → `GameLog`; rebuilds walls, replays with legality checks |
 | `importers/mjlog.py` | Tenhou mjlog XML → tenhou.net/6 record → `import_tenhou6`, with every round's wall from the shuffle seed (`import_tenhou6(walls=)` checks it against the record) |
 | `importers/tenhou_wall.py` | Tenhou's shuffle: MT19937 + SHA-512 → `yama` per round (`seed_walls`), `yama_to_engine` layout, `RINSHAN_ORDER` |
-| `importers/fetch.py` | `parse_ref` (Tenhou / Riichi City / Mahjong Soul links and IDs), `fetch_record` (tenhou.net mjlog, CityLogs), `MAJSOUL_HELP` (bookmark instead) |
+| `importers/fetch.py` | `parse_ref` (Tenhou / Riichi City / Mahjong Soul links and IDs), `fetch_record` (tenhou.net mjlog, CityLogs), `MAJSOUL_HELP` (userscript instead) |
 | `importers/mjai.py` | mjai event logs → `GameLog` (used by BC) |
 | `importers/paishan.py` | 136-tile wall strings (Mahjong Soul `paishan` order, unverified, or engine order) → engine wall; `to_paishan` inverse |
 | `importers/__main__.py` | CLI `mahjong-import` |
@@ -122,7 +122,7 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `web/hints.py` | `discard_hints(state, seat)`: every discard's shanten, improving tiles (waits once tenpai), unseen counts, furiten — public info + own hand only (`tests/test_hints.py` scrambles other hands) |
 | `web/analyze.py` | Analyze tab: fetches pasted game links/IDs, detects pasted walls / mjlog / tenhou.net/6 / mjai / playground logs, per-round favour, per-game totals, per-account fair-deal test; served by POST `/api/analyze` |
 | `web/results.py` | `ResultsStore`: reads an Elo World `games.jsonl` (reloads when it changes, skips torn lines, current rules only); global and head-to-head views |
-| `web/static/` | `index.html`, `app.js` (play view), `results.js` (Results tab), `analyze.js` (Analyze tab), `majsoul-helper.js` (Mahjong Soul bookmarklet source), `sound.js` (WebAudio effects), `scenario.js` (tile palette editor), `style.css`, `tiles/*.svg` (public-domain art); plain JS, no build step |
+| `web/static/` | `index.html`, `app.js` (play view), `results.js` (Results tab), `analyze.js` (Analyze tab), `majsoul-capture.user.js` (Mahjong Soul userscript: saves the raw replay answer), `sound.js` (WebAudio effects), `scenario.js` (tile palette editor), `style.css`, `tiles/*.svg` (public-domain art); plain JS, no build step |
 | `scripts/gui.sh` | launcher: sets `MORTAL_DIR`, adds Mortal weights and `runs/*/best.pt` as `--bot` seats |
 | `tui.py` | terminal viewer (`--watch`, `--replay`) |
 
