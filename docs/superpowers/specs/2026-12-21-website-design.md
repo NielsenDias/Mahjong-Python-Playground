@@ -1,6 +1,6 @@
 # Website: the playground in the browser, with peer-to-peer rooms (#129)
 
-Status: design, waiting for approval. Date: 2026-12-21.
+Status: approved 2026-12-21 (import by game ID added the same day at the owner's request). Date: 2026-12-21.
 
 ## Why
 
@@ -214,6 +214,51 @@ room layer (PeerJS) ◄──── WebRTC data channel ────► room lay
   human). `Session.act()` already accepts a seat. Several humans in the same call
   window must each get their own choices.
 
+### Import by game ID (added 2026-12-21, the owner's request)
+
+The owner wants Analyze (and the replay loader) to be as plug and play as possible:
+paste a link or game ID from Tenhou, Mahjong Soul or Riichi City, no exporting first.
+Where that can't work, the website shows a short guide naming the site to open and what
+to type there. Findings from checking each client (2026-12-21):
+
+| Client | How | Local app | Website |
+|---|---|---|---|
+| Tenhou | `https://tenhou.net/0/log/?<id>` returns the mjlog XML, no login, `Access-Control-Allow-Origin: *` | direct | direct, from the browser |
+| Riichi City | CityLogs `POST https://rc.honk.li/api/log` with `log_id` (20 chars; drop a trailing `@N`), returns tenhou.net/6 JSON, no login; **no CORS header** | direct (the server fetches) | guide: open rc.honk.li, paste the ID, copy the result into Analyze |
+| Mahjong Soul | no public endpoint; replays are served only to a logged-in game client | helper bookmark | helper bookmark |
+
+- **Tenhou walls are complete.** Recent mjlogs carry `<SHUFFLE seed="mt19937ar-sha512-n288-base64,…">`.
+  Tenhou's published algorithm rebuilds every round's wall from it: MT19937
+  `init_by_array` over the 624 seed words; per round 288 outputs, SHA-512 over 9 blocks of
+  32 words gives 144 words `rnd`; `yama = 0..135`, then for `i < 135` swap `yama[i]` with
+  `yama[i + rnd[i] % (136 - i)]`; dice `rnd[135] % 6`, `rnd[136] % 6`. Tiles are dealt
+  from `yama[135]` downwards (4-4-4-1 from the dealer); the first dora indicator is
+  `yama[5]`. Checked on a 2026-12-20 Houou game: every hand, dora and dice of all 8
+  rounds match. So Tenhou games get full-wall favour, not the partial-wall estimate.
+  Old logs (2009) have no SHUFFLE element and import as today (partly known walls).
+- **mjlog XML importer:** a new `importers/mjlog.py` reads Tenhou's XML (INIT, draws
+  T/U/V/W, discards D/E/F/G, N calls, REACH, DORA, AGARI, RYUUKYOKU) into the same
+  `ImportResult` as `tenhou6.py`, plus the full walls from the seed (the engine's wall
+  layout is filled from `yama`; parity is checked by replaying every round).
+- **Mahjong Soul helper bookmark:** the page offers a bookmarklet ("Send to Mahjong
+  Playground"). The user drags it to the bookmarks bar once. On a Mahjong Soul replay
+  tab, logged in, clicking it asks the game client for that record
+  (`app.NetAgent.sendReq2Lobby("Lobby", "fetchGameRecord", {game_uuid, client_version_string})`),
+  decodes it with the client's own protobuf wrapper and sends it to the Playground: it
+  opens the Analyze page that generated it (website or `localhost`) and hands the record
+  over with `postMessage`; if that fails it copies the JSON to the clipboard. The
+  record's rounds include `paishan` (the full wall) and its `md5`, so Mahjong Soul games
+  get full walls too, and the first record verifies `importers/paishan.py`'s order.
+  A `importers/majsoul.py` reads the decoded record (both the older `records` and the
+  newer `actions` layouts). Risk: links shared with hidden names carry an obfuscated
+  UUID; if the client can't fetch it, the bookmark says so.
+- **One input box:** Analyze accepts a URL, a bare ID, or pasted data, and recognises
+  which client it is from the shape (Tenhou `YYYYMMDDHHgm-xxxx-xxxx-xxxxxxxx`, Riichi City
+  20 lowercase base-32 chars, Mahjong Soul `YYMMDD-uuid[_aNNN]`). On the website, when
+  direct fetch is impossible, the guide for that client appears in place of the result.
+- No user details are sent anywhere beyond the game ID itself, to the game's own site or
+  to CityLogs.
+
 ### Repository link
 
 A slim header on the website: "Mahjong Playground in your browser · Full version on
@@ -243,12 +288,15 @@ lands on the website and in the local app together.
 1. **API split and browser-safe core**: `web/api.py dispatch`, the two CMake changes,
    the Emscripten thread clamp, the serial path in `favour`, `Session.view(viewer)`.
    The local app behaves exactly as before.
-2. **Website**: workers, transport, build script, Pages workflow, Node smoke test,
+2. **Import by game ID**: mjlog importer with seed walls, Riichi City fetch, Mahjong
+   Soul bookmarklet + record importer (finished once the owner sends a first record),
+   one input box in Analyze. Local app first; the website's guide lands with step 3.
+3. **Website**: workers, transport, build script, Pages workflow, Node smoke test,
    results snapshot, header link. Play, odds, wall favour, Analyze, replays, Results
    (global).
-3. **BC network seat** (numpy).
-4. **Rooms**.
-5. **Cheat-flagging phases**, as already planned in the Analyze design, under the
+4. **BC network seat** (numpy).
+5. **Rooms**.
+6. **Cheat-flagging phases**, as already planned in the Analyze design, under the
    constraint above.
 
 ## Left to the builder
