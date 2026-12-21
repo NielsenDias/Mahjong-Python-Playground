@@ -350,9 +350,10 @@ function renderSide(v) {
   }
 
   // wall
+  // the tiles need "Show all hands"; the per-seat favour table is always there
   const wall = v.state.wall;
-  $("#wall-panel").hidden = !wall;
-  if (wall) {
+  $("#wall-panel").hidden = !wall && !v.wall_stats;
+  if (wall || v.wall_stats) {
     const w = $("#wall");
     w.replaceChildren();
     const line = (title, ids) => {
@@ -363,10 +364,12 @@ function renderSide(v) {
       ids.forEach((id) => d.appendChild(tileEl(id)));
       w.append(p, d);
     };
-    line("Next draws", wall.next);
-    line("Replacement tiles (kan)", wall.rinshan);
-    line("Dora indicators", wall.dora);
-    line("Ura dora indicators", wall.ura);
+    if (wall) {
+      line("Next draws", wall.next);
+      line("Replacement tiles (kan)", wall.rinshan);
+      line("Dora indicators", wall.dora);
+      line("Ura dora indicators", wall.ura);
+    }
     if (v.wall_stats) {
       const t = document.createElement("table");
       t.id = "wall-stats";

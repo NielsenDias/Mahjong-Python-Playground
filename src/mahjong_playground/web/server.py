@@ -355,14 +355,13 @@ class Session:
             "seed": self.table.log.seed,
             "n_actions": len(self.table.log.actions),
         }
-        if self.reveal:
-            v["wall_stats"] = self._wall_stats()
+        # wall favour is shown at all times, hidden hands or not: this is a playground
+        v["wall_stats"] = self._wall_stats(st)
         if g.over:
             v["final"] = {"scores": g.scores, "ranking": g.ranking, "points": g.final_points}
         return v
 
-    def _wall_stats(self) -> list[dict]:
-        st = self.game.state
+    def _wall_stats(self, st: GameState) -> list[dict]:
         key = (id(st.wall), st.dealer)
         if getattr(self, "_ws_key", None) != key:
             from ..wall_analysis import analyze_wall
@@ -376,8 +375,8 @@ class Session:
     def odds_position(self) -> tuple | None:
         """(position, visible) for the odds indicator, or None when there is nothing to show.
 
-        Odds use every hand, so in a game with a human they are only shown with all hands
-        revealed."""
+        Odds use every hand; they are shown at all times, also to a human playing with the
+        other hands hidden (the GUI is a playground, not serious play)."""
         from .. import odds
 
         if not odds.available():
@@ -396,8 +395,7 @@ class Session:
         g = self.game
         if g.over:
             return None
-        visible = self.reveal or not self.humans()
-        return odds.position(g, self.table.log.actions[self.round_start :]), visible
+        return odds.position(g, self.table.log.actions[self.round_start :]), True
 
     def odds_view(self, pos: dict, visible: bool) -> dict:
         """Live odds (hands known, wall unknown) and wall favour (real wall, noisy play)."""
@@ -475,6 +473,7 @@ class Session:
             "agents": gl.agents,
             "last_action": last,
             "state": state_view(g.state, 0, True),
+            "wall_stats": self._wall_stats(g.state),
             "round_end": result,
             "seed": gl.seed,
         }

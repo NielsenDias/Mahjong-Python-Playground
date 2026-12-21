@@ -72,14 +72,12 @@ def test_actions_past_round_end_are_rejected():
         odds(g0, acts, n=4)
 
 
-def test_gui_hides_odds_from_a_human_unless_hands_are_shown():
+def test_gui_shows_odds_to_a_human_at_all_times():
     from mahjong_playground.web.server import Session
 
     s = Session()
     s.new({"seats": ["human", "heuristic", "heuristic", "heuristic"], "seed": 2})
-    pos, visible = s.odds_position()
-    assert not visible and s.odds_view(pos, visible)["hidden"]
-    s.reveal = True
+    assert not s.reveal
     pos, visible = s.odds_position()
     v = s.odds_view(pos, visible)
     assert not v["hidden"] and len(v["first"]) == 4 and len(v["wall"]["win"]) == 4

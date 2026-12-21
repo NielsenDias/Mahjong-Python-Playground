@@ -7,6 +7,7 @@ import urllib.request
 
 import pytest
 
+from mahjong_playground import odds
 from mahjong_playground.agents import HeuristicAgent
 from mahjong_playground.runner import play_game
 from mahjong_playground.web import server
@@ -112,13 +113,15 @@ def test_http_smoke():
         httpd.server_close()
 
 
-def test_session_wall_stats_when_revealed():
+def test_session_wall_stats_and_odds_at_all_times():
     s = Session()
-    s.new({"seed": 1, "seats": ["heuristic"] * 4, "reveal": True})
-    ws = s.view()["wall_stats"]
-    assert [r["seat"] for r in ws] == [0, 1, 2, 3]
-    s.reveal = False
-    assert "wall_stats" not in s.view()
+    s.new({"seed": 1, "seats": ["human"] + ["heuristic"] * 3, "reveal": False})
+    v = s.view()
+    assert [r["seat"] for r in v["wall_stats"]] == [0, 1, 2, 3]
+    assert v["state"].get("wall") is None  # the tiles themselves stay hidden
+    if odds.available():
+        pos, visible = s.odds_position()
+        assert visible and not s.odds_view(pos, visible)["hidden"]
 
 
 # --- seats: every bot and network (#83) ------------------------------------------------
