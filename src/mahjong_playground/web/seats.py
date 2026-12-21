@@ -9,6 +9,7 @@ import importlib.util
 import os
 
 from ..arena import BOTS
+from ..arena.descriptions import describe
 
 NETWORK_PREFIXES = ("ckpt:", "mortal:")
 MORTAL_LABELS = {"mortal_582500": "Mortal v4 (582k)", "mortal3": "Mortal v3"}
@@ -70,20 +71,12 @@ def network_status(name: str) -> tuple[bool, str]:
     return True, ""
 
 
-def _long(name: str) -> str:
-    try:
-        from ..arena.descriptions import describe
-    except ImportError:  # descriptions not written yet
-        return BOTS[name].desc
-    return describe(name)
-
-
 def seat_catalog(extra: list[str], results_bots: list[str]) -> list[dict]:
     """Every seatable bot: registry bots by tier, then networks (deduplicated)."""
     out = []
     for name, spec in sorted(BOTS.items(), key=lambda kv: (kv[1].tier, kv[0])):
         out.append({"name": name, "label": name, "tier": spec.tier,
-                    "group": f"Tier {spec.tier}", "desc": spec.desc, "long": _long(name),
+                    "group": f"Tier {spec.tier}", "desc": spec.desc, "long": describe(name),
                     "available": True, "reason": ""})  # fmt: skip
     seen = set()
     for name in [*extra, *results_bots]:
