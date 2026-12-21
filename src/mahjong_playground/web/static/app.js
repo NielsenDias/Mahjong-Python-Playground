@@ -36,7 +36,7 @@ function tileEl(id, opts = {}) {
   el.dataset.t = String(t);
   const face = RED.has(id) ? FACES[t] + "-Dora" : FACES[t];
   const img = document.createElement("img");
-  img.src = `/tiles/${face}.svg`;
+  img.src = `tiles/${face}.svg`;
   img.alt = "";
   el.appendChild(img);
   if (t === 31) el.classList.add("haku"); // the haku face is blank in this tile set: draw its frame
@@ -67,8 +67,11 @@ function tileName(id) {
 
 // --- api ---------------------------------------------------------------------------
 
+// Every request goes through here: the local server over HTTP, or on the website (#129)
+// the Python worker in this tab (site/web.js sets window.PlaygroundWeb).
 async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {
+  if (window.PlaygroundWeb) return window.PlaygroundWeb.api(path, body);
+  const res = await fetch(path.replace(/^\//, ""), body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await res.json();

@@ -394,7 +394,7 @@ def test_static_files_served():
     try:
         html = urllib.request.urlopen(base + "/").read().decode()
         for name in ("results.js", "analyze.js", "sound.js", "scenario.js", "app.js"):
-            assert f'src="/{name}"' in html
+            assert f'src="{name}"' in html
             r = urllib.request.urlopen(f"{base}/{name}")
             assert r.status == 200 and "javascript" in r.headers["Content-Type"]
         assert 'id="results-view"' in html and 'data-view="results"' in html
@@ -467,3 +467,15 @@ def test_view_for_a_given_seat():
     seats0, seats1 = v0["state"]["seats"], v1["state"]["seats"]
     assert seats0[0]["hand"] and seats1[1]["hand"]
     assert seats1[0]["hand"] is None and seats0[1]["hand"] is None  # each sees only their own
+
+
+def test_static_paths_are_relative():
+    # the website lives under /Mahjong-Python-Playground/: absolute paths break there (#129)
+    from pathlib import Path
+
+    static = Path(server.__file__).parent / "static"
+    html = (static / "index.html").read_text()
+    assert 'src="/' not in html and 'href="/' not in html
+    for js in static.glob("*.js"):
+        text = js.read_text()
+        assert "`/tiles" not in text and 'fetch("/' not in text, js.name
