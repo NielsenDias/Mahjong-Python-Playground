@@ -83,6 +83,27 @@ def test_model_masks_and_checkpoint(tmp_path):
         assert sorted(rec["ranking"]) == [0, 1, 2, 3]
 
 
+def test_rule_overlays_on_a_checkpoint(tmp_path):
+    """``ckpt:PATH?rules=...`` puts plus-bot rules on top of a network (#125)."""
+    from mahjong_playground.actions import RIICHI
+    from mahjong_playground.arena import make
+
+    p = tmp_path / "m.pt"
+    save_checkpoint(str(p), PolicyNet(NetConfig(channels=8, blocks=1, hidden=16)))
+    name = f"ckpt:{p}?rules=defense,riichi,placement"
+    a = make(name)
+    assert a.overlays == {"defense", "riichi", "placement"} and a.name == name
+    rec = play_job(pair_jobs([name, "heuristic"], range(1))[0], FAST)
+    assert sorted(rec["ranking"]) == [0, 1, 2, 3]
+    assert make(f"ckpt:{p}?sample&rules=riichi").inner.greedy is False
+    with pytest.raises(ValueError, match="bogus"):
+        make(f"ckpt:{p}?rules=bogus")
+    # riichi overlay: declares whenever riichi is legal and it isn't folding
+    r = make(f"ckpt:{p}?rules=riichi")
+    r.inner.act = lambda obs, mask: 0  # the network would rather discard
+    assert r.act(None, (1 << RIICHI) | 1) == RIICHI
+
+
 @pytest.mark.skipif(not native.available(), reason="needs the C++ core")
 def test_tiny_training_run_and_resume(tmp_path):
     cfg = PPOConfig(envs=4, steps=16, updates=2, minibatch=32, channels=8, blocks=1, hidden=16,

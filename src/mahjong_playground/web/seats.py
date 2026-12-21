@@ -50,7 +50,13 @@ def network_label(name: str) -> str:
     if name.startswith("mortal:"):
         return MORTAL_LABELS.get(stem, f"Mortal ({stem})")
     parent = os.path.basename(os.path.dirname(os.path.abspath(path)))
-    return f"Network {parent}/{os.path.basename(path)}"
+    label = f"Network {parent}/{os.path.basename(path)}"
+    for part in name.partition("?")[2].split("&"):
+        if part.startswith("rules="):  # rule overlays (#125)
+            label += " + " + ", ".join(r for r in part[6:].split(",") if r)
+        elif part == "sample":
+            label += " (sampled)"
+    return label
 
 
 def network_description(name: str) -> str:

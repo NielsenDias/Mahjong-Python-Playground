@@ -198,3 +198,16 @@ def test_games_table_is_compact_and_filters(tmp_path):
     assert len(two) == sum(set(r["seats"]) <= {"random", "heuristic"} for r in recs)
     keys = {recs[0]["key"], recs[2]["key"]}
     assert len(Games.from_jsonl(cache, keys=keys)) == 2
+
+
+def test_cli_reports_every_cached_game_among_the_bots(tmp_path):
+    """A later run with fewer seeds (or an extra bot) still rates on all cached games."""
+    out = str(tmp_path / "ew")
+    common = ["--tonpuusen", "--bootstrap", "0", "--workers", "1", "-o", out]
+    assert main(["--bots", "random,tsumogiri", "--seeds", "2", *common]) == 0
+    assert main(["--bots", "random,tsumogiri,honor-dumper", "--seeds", "1", *common]) == 0
+    s = json.load(open(f"{out}/summary.json"))
+    games = {r["bot"]: r["games"] for r in s["leaderboard"]}
+    assert s["games"] == 4 + 2 + 2 and games["random"] == 6 * 2
+    assert main(["--bots", "random,honor-dumper", "--seeds", "1", *common]) == 0
+    assert json.load(open(f"{out}/summary.json"))["games"] == 2  # only games among those two

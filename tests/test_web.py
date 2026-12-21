@@ -166,6 +166,8 @@ def test_network_labels():
     assert seats.network_label("mortal:/x/mortal3.pth") == "Mortal v3"
     assert seats.network_label("mortal:/x/other.pth") == "Mortal (other)"
     assert seats.network_label("ckpt:runs/bc1/best.pt") == "Network bc1/best.pt"
+    assert seats.network_label("ckpt:runs/bc1/best.pt?rules=defense,riichi") == \
+        "Network bc1/best.pt + defense, riichi"  # fmt: skip
 
 
 def test_networks_deduplicated_and_described(tmp_path):

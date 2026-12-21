@@ -6,7 +6,8 @@
 
 Head-to-head: for each pair, seats A B A B and B A B A on the same --seeds seeds.
 --tables adds random four-bot tables (all rotations). Games are cached in
-DIR/games.jsonl, so adding a bot later only plays its new games.
+DIR/games.jsonl, so adding a bot later only plays its new games. The report rates every
+cached game (under the same rules) among the listed bots.
 """
 
 import argparse
@@ -17,7 +18,7 @@ import time
 
 from ..config import RuleConfig
 from .games import Games
-from .match import job_key, pair_jobs, rules_key, run, table_jobs
+from .match import pair_jobs, rules_key, run, table_jobs
 from .registry import BOTS, resolve
 from .report import html_report, summarize, text_table
 
@@ -60,8 +61,9 @@ def main(argv=None) -> int:
     cache = os.path.join(args.out, "games.jsonl")
     run(jobs, rules, args.workers, cache, progress, keep=False)  # streams to the cache
     print(file=sys.stderr)
-    rk = rules_key(rules)
-    games = Games.from_jsonl(cache, keys={job_key(j, rk) for j in jobs})  # compact (#126)
+    # every cached game under these rules among the listed bots, not just this run's
+    # schedule, so a run with fewer seeds or a new bot never shrinks the data (#126)
+    games = Games.from_jsonl(cache, suffix="#" + rules_key(rules)).only(set(bots))
     summary = summarize(games, bots, bootstrap=args.bootstrap)
     with open(os.path.join(args.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
