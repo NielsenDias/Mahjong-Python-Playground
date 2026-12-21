@@ -27,7 +27,8 @@ def test_build_layout(tmp_path):
     b.build(out, core_wheel=wheels[names[0]], pkg_wheel=wheels[names[1]],
             mahjong_wheel=wheels[names[2]], tables=wheels[names[3]])  # fmt: skip
     html = (out / "index.html").read_text()
-    cfg, web, app = html.index("PLAYGROUND_WEB"), html.index('src="web.js"'), html.index('src="app.js"')
+    cfg, web = html.index("PLAYGROUND_WEB"), html.index('src="web.js"')
+    app = html.index('src="app.js"')
     assert cfg < web < app and html.index('src="web.js"') < html.index('src="results.js"')
     assert "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/" in html
     assert "github.com/NielsenDias/Mahjong-Python-Playground" in html

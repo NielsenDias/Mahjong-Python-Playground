@@ -28,7 +28,8 @@ REPO = "https://github.com/NielsenDias/Mahjong-Python-Playground"
 
 def _tables_name() -> str:
     src = (ROOT / "src" / "mahjong_playground" / "tables.py").read_text()
-    return f"tables_v{re.search(r'^CACHE_VERSION = (\d+)', src, re.M).group(1)}.pkl"
+    version = re.search(r"^CACHE_VERSION = (\d+)", src, re.M).group(1)
+    return f"tables_v{version}.pkl"
 
 
 def build(out: Path, core_wheel: Path, pkg_wheel: Path, mahjong_wheel: Path,
