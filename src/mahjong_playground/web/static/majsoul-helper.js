@@ -2,7 +2,7 @@
 // a logged-in Mahjong Soul web client: asks the client for one game record, decodes it with
 // the client's own protobuf wrapper, and saves it as JSON for the Playground's Analyze tab.
 // Nothing is sent anywhere except the record request to Mahjong Soul's own server.
-(async () => {
+void (async () => {
   const say = (m) => { console.log("[Playground]", m); alert("Mahjong Playground: " + m); };
   if (typeof app === "undefined" || !app.NetAgent || typeof net === "undefined") {
     say("open this on a Mahjong Soul game tab (logged in), then click the bookmark again.");

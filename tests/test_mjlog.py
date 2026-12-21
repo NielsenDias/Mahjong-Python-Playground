@@ -87,3 +87,24 @@ def test_package_exports_import_mjlog():
     from mahjong_playground import importers
 
     assert importers.import_mjlog is import_mjlog
+
+
+@pytest.mark.parametrize("damage", [
+    lambda x: re.sub(r' hai0="[^"]*"', "", x, count=1),  # INIT without a hand
+    lambda x: re.sub(r'(<AGARI[^>]*) sc="[^"]*"', r"\1", x, count=1),  # win without scores
+    lambda x: re.sub(r"base64,[^\"]+", "base64,@@@notbase64", x),  # broken seed
+    lambda x: x.replace('m="', 'm="x', 1),  # a call that is not a number
+])  # fmt: skip
+def test_damaged_mjlog_is_an_import_error(damage):
+    xml = damage(SEEDED[0].read_text())
+    with pytest.raises(ImportError_):
+        import_mjlog(xml)
+
+
+def test_damaged_mjlog_in_the_play_tab_is_a_400():
+    from mahjong_playground.web.api import dispatch
+    from mahjong_playground.web.server import Session
+
+    xml = re.sub(r' hai0="[^"]*"', "", SEEDED[0].read_text(), count=1)
+    status, obj = dispatch(Session(), None, "POST", "/api/replay/load", {}, {"mjlog": xml})
+    assert status == 400 and obj["error"]

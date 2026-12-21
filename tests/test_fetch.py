@@ -88,3 +88,30 @@ def test_majsoul_explains_the_bookmark():
     with pytest.raises(ImportError_) as e:
         fetch_record(GameRef("majsoul", MS), lambda u, d: pytest.fail("no network for majsoul"))
     assert str(e.value) == MAJSOUL_HELP and "bookmark" in MAJSOUL_HELP
+
+
+@pytest.mark.parametrize("text", [
+    "https://mahjongsoul.game.yo-star.com/?paipu=jijpnt-q3r346x6-y108-64fk-hbbn-lnptsjjosvsr_a925966350",
+    f"https://mahjongsoul.game.yo-star.com/?paipu={MS}_a829350868_2",
+    f"https://game.maj-soul.com/1/?paipu={MS}",
+])  # fmt: skip
+def test_any_mahjong_soul_link_is_mahjong_soul(text):
+    # obfuscated (hidden-name) links and seat suffixes still get the bookmark help
+    ref = parse_ref(text)
+    assert ref is not None and ref.client == "majsoul"
+
+
+def test_odd_network_and_citylogs_answers_name_the_site():
+    import http.client
+
+    def cut(url, data):
+        raise http.client.IncompleteRead(b"<mjlog")
+
+    with pytest.raises(ImportError_, match=r"tenhou\.net"):
+        fetch_record(GameRef("tenhou", TENHOU), cut)
+    city = GameRef("riichicity", "d1qevh46mcid4gc9cop0")
+    for body in (b'{"errors": ["bad id"]}', b'{"errors": {"log_id": "too short"}}',
+                 b'{"hello": 1}', b"[1, 2]"):  # fmt: skip
+        with pytest.raises(ImportError_, match="CityLogs") as e:
+            fetch_record(city, lambda u, d, b=body: b)
+        assert "s, h, o" not in str(e.value)

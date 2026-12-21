@@ -13,6 +13,7 @@ Only the game ID is sent, to the game's own site or to CityLogs.
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import urllib.error
@@ -49,8 +50,8 @@ def parse_ref(text: str) -> GameRef | None:
     if not t or t[0] in "{[<" or len(t) > 400:
         return None
     m = re.search(r"paipu=([^&#\s]+)", t)
-    if m and (ms := _MAJSOUL.fullmatch(urllib.parse.unquote(m.group(1)))):
-        return GameRef("majsoul", ms.group(1))
+    if m:  # any shape: hidden-name links carry an obfuscated id, some a seat suffix
+        return GameRef("majsoul", urllib.parse.unquote(m.group(1)).split("_")[0])
     if ms := _MAJSOUL.fullmatch(t):
         return GameRef("majsoul", ms.group(1))
     if m := _TENHOU.search(t):
@@ -72,7 +73,7 @@ def _get(get, site: str, url: str, data: bytes | None) -> str:
         return get(url, data).decode("utf-8")
     except urllib.error.HTTPError as e:
         raise ImportError_(f"could not get the game from {site}: HTTP {e.code}") from None
-    except (urllib.error.URLError, OSError, UnicodeDecodeError) as e:
+    except (urllib.error.URLError, OSError, http.client.HTTPException, UnicodeDecodeError) as e:
         reason = getattr(e, "reason", None) or e
         raise ImportError_(f"could not get the game from {site}: {reason}") from None
 
@@ -96,6 +97,17 @@ def fetch_record(ref: GameRef, get: Getter = http_get) -> tuple[str, str]:
     except json.JSONDecodeError:
         raise ImportError_("could not get the game from CityLogs: not a game record") from None
     if isinstance(obj, dict) and "errors" in obj:
-        why = "; ".join(f"{k}: {', '.join(map(str, v))}" for k, v in obj["errors"].items())
-        raise ImportError_(f"could not get the game from CityLogs: {why}")
+        raise ImportError_(f"could not get the game from CityLogs: {_why(obj['errors'])}")
+    if not (isinstance(obj, dict) and isinstance(obj.get("log"), list)):
+        raise ImportError_("could not get the game from CityLogs: not a game record")
     return "tenhou6", text
+
+
+def _why(errors) -> str:
+    """CityLogs error bodies: ``{"field": ["message", ...]}``, tolerating other shapes."""
+    if isinstance(errors, dict):
+        return "; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}"
+                         for k, v in errors.items())  # fmt: skip
+    if isinstance(errors, list):
+        return "; ".join(map(str, errors))
+    return str(errors)

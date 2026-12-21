@@ -223,3 +223,17 @@ def test_replay_loads_a_tenhou_link_and_an_mjlog(monkeypatch):
     assert len(s.replay["log"].rounds) == MJLOG.count("<INIT")
     with pytest.raises(ValueError, match="bookmark"):
         s.load_replay({"text": MS_LINK})
+
+
+def test_majsoul_record_file_is_recognised():
+    # the bookmark's saved file: say what it is until the record importer lands (#129)
+    rec = json.dumps({"format": "majsoul-record", "uuid": "x", "rounds": []})
+    with pytest.raises(ValueError, match="Mahjong Soul record"):
+        analyze(rec)
+
+
+def test_bookmarklet_source_is_void():
+    # a javascript: URL whose value isn't undefined may replace the game page
+    src = Path(__file__).parents[1] / "src/mahjong_playground/web/static/majsoul-helper.js"
+    code = [ln for ln in src.read_text().splitlines() if not ln.strip().startswith("//")]
+    assert code[0].startswith("void ")

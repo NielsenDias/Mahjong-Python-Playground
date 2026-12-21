@@ -15,6 +15,7 @@ Tile ids are the engine's (``id // 4`` is the type, 16/52/88 the red fives).
 from __future__ import annotations
 
 import re
+import struct
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
@@ -98,6 +99,20 @@ def mjlog_to_tenhou6(xml: str) -> tuple[dict, str | None]:
     m = _SEED.match(sh.get("seed", "")) if sh is not None else None
     seed = m.group(1) if m else None
 
+    try:
+        log = _rounds(root, aka)
+    except (AttributeError, ValueError, TypeError, KeyError, IndexError) as e:
+        raise ImportError_(f"damaged Tenhou mjlog: {e}") from None
+    if not log:
+        raise ImportError_("the mjlog has no rounds")
+    first = ("東" if not flags & 0x08 else "南") + ("喰赤" if aka else "喰")
+    record = {"name": names, "log": log, "title": ["", ""], "ref": "",
+              "rule": {"disp": first, "aka": int(aka)}}  # fmt: skip
+    return record, seed
+
+
+def _rounds(root, aka: bool) -> list[list]:
+    """The tenhou.net/6 ``log`` rounds of an mjlog root element."""
     log: list[list] = []
     rnd: list | None = None
     for el in root:
@@ -149,12 +164,7 @@ def mjlog_to_tenhou6(xml: str) -> tuple[dict, str | None]:
                 rnd[3] = [code(int(x), aka) for x in el.get("doraHaiUra").split(",")]
         elif tag == "RYUUKYOKU":
             rnd[16] = [_DRAWS.get(el.get("type"), "流局"), _deltas(el.get("sc"))]
-    if not log:
-        raise ImportError_("the mjlog has no rounds")
-    first = ("東" if not flags & 0x08 else "南") + ("喰赤" if aka else "喰")
-    record = {"name": names, "log": log, "title": ["", ""], "ref": "",
-              "rule": {"disp": first, "aka": int(aka)}}  # fmt: skip
-    return record, seed
+    return log
 
 
 def import_mjlog(xml: str, rules: RuleConfig | None = None, ref: str = "") -> ImportResult:
@@ -163,7 +173,10 @@ def import_mjlog(xml: str, rules: RuleConfig | None = None, ref: str = "") -> Im
     record["ref"] = ref
     walls = None
     if seed is not None:
-        raw = seed_walls(seed, len(record["log"]))
+        try:
+            raw = seed_walls(seed, len(record["log"]))
+        except (ValueError, struct.error) as e:  # binascii.Error is a ValueError
+            raise ImportError_(f"the mjlog's shuffle seed is damaged: {e}") from None
         walls = [yama_to_engine(y, rnd[0][0] % 4) for (y, _), rnd in zip(raw, record["log"],
                                                                         strict=True)]  # fmt: skip
     r = import_tenhou6(record, rules, walls=walls)
