@@ -516,8 +516,18 @@ function newGame() {
   post("/api/new", cfg);
 }
 
+function showView(name) {
+  for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-pressed", String(b.dataset.view === name));
+  $("#results-view").hidden = name !== "results";
+  if (name === "results") Results.show();
+  localStorage.setItem("mjp.view", name);
+  history.replaceState(null, "", name === "results" ? "#results" : "#");
+}
+
 function init() {
   buildForm();
+  for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => showView(b.dataset.view));
+  if (location.hash === "#results" || localStorage.getItem("mjp.view") === "results") showView("results");
   $("#start").addEventListener("click", newGame);
   $("#random-seed").addEventListener("click", () => { formDirty = true; $("#seed").value = Math.floor(Math.random() * 1e9); });
   $("#seed").addEventListener("input", () => { formDirty = true; });

@@ -315,3 +315,20 @@ def test_replay_rejects_garbage():
         s.load_replay({"mjai": "not json"})
     with pytest.raises((ValueError, KeyError, TypeError)):
         s.load_replay([1, 2, 3])
+
+
+def test_static_files_served():
+    httpd = server.serve(port=0, open_browser=False)
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        html = urllib.request.urlopen(base + "/").read().decode()
+        for name in ("results.js", "app.js"):
+            assert f'src="/{name}"' in html
+            r = urllib.request.urlopen(f"{base}/{name}")
+            assert r.status == 200 and "javascript" in r.headers["Content-Type"]
+        assert 'id="results-view"' in html and 'data-view="results"' in html
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
