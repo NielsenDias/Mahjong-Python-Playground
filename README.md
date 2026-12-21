@@ -85,8 +85,10 @@ a custom first hand, and download or replay game logs.
   pick the bots to compare and the columns to show, and switch between **global** stats
   (ratings from every game in the folder) and **head-to-head** (ratings refitted on only the
   games where all four seats were picked bots), with a bar chart and a pairwise grid.
-- **Analyze tab.** Paste (or drop) a wall or up to 20 game logs and see which seats the
-  walls favoured (#132). It reads tenhou.net/6 JSON (one record, a list, or several pasted
+- **Analyze tab.** Paste a **game link or ID** (Tenhou, Riichi City; Mahjong Soul through
+  a bookmark, see below), or paste (or drop) a wall or up to 20 game logs, and see which
+  seats the walls favoured (#132, #129). Tenhou games get **complete walls**, rebuilt from
+  the shuffle seed Tenhou stores in every record. It reads Tenhou mjlog XML, tenhou.net/6 JSON (one record, a list, or several pasted
   together; see "Import games from other clients" below for exporting from each client),
   mjai lines, playground logs, an engine wall (a JSON list of 136 tile ids) and a 136-tile
   wall string such as Mahjong Soul's `paishan` (`1m5p0s7z…`, `0` = red five). Per round and
@@ -148,8 +150,24 @@ assert GameLog.load("game.json").replay().scores == game.scores
 
 ### Import games from other clients
 
-Games from Tenhou, Mahjong Soul and Riichi City import from **tenhou.net/6 JSON**, the
-format their community tools export. **mjai** logs (Mortal's format, used by the public
+**By link or ID (#129).** Paste a link or ID into the Analyze tab, or use **Open game
+link…** in the Play tab:
+
+- **Tenhou**: a replay link or ID (`2026122000gm-00a9-0000-40448f13`) is fetched from
+  `tenhou.net/0/log/` as mjlog XML. Records since about 2010 carry the wall's shuffle seed;
+  with Tenhou's published shuffle the importer rebuilds **every round's complete wall** and
+  checks it against the record. Three-player games are refused.
+- **Riichi City**: a game ID (`d1qevh46mcid4gc9cop0`, a trailing `@1` is fine) is converted
+  by [CityLogs](https://rc.honk.li/). No wall in these records: about 100 of 136 tiles known.
+- **Mahjong Soul**: replays are served only to a logged-in player, so links can't be
+  fetched. Drag **Send to Mahjong Playground** (Analyze tab → "Mahjong Soul games") to the
+  bookmarks bar, open the replay in Mahjong Soul and click it: it saves the record from
+  your own game tab (`web/static/majsoul-helper.js`); drop that file into Analyze.
+
+Only the game ID is sent, to the game's own site or to CityLogs.
+
+Games from Tenhou, Mahjong Soul and Riichi City also import from **tenhou.net/6 JSON**, the
+format their community tools export, and Tenhou from mjlog XML files. **mjai** logs (Mortal's format, used by the public
 Tenhou Houou corpora) import with `mahjong_playground.importers.mjai.import_mjai`; see
 behaviour cloning below. `mahjong_playground.mjai.export_log` writes any game back out as
 mjai, and `MjaiAgent` seats an mjai bot (Mortal and friends) at our table: it feeds the
@@ -172,7 +190,7 @@ bot the events its seat may see and maps its reactions back to actions.
 - **Tenhou**: the JSON of any tenhou.net/6 replay.
 
 ```bash
-mahjong-import game.json other.json -o imported/   # -> imported/*.playground.json
+mahjong-import game.json tenhou.xml -o imported/   # -> imported/*.playground.json
 ```
 
 Or open the tenhou.net/6 file directly with **Open log…** in the GUI. Each round's wall is

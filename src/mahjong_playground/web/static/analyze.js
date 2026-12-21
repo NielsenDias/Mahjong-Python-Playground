@@ -31,13 +31,13 @@ const Analyze = (() => {
   async function run() {
     const text = $("#az-text").value.trim();
     if (!text) {
-      status("Paste a wall or a game log first.", true);
+      status("Paste a game link, a game log or a wall first.", true);
       return;
     }
     if (busy) return;
     busy = true;
     $("#az-run").disabled = true;
-    status("Analysing… (a few seconds per game)");
+    status("Analysing… (a few seconds per game; a link is fetched first)");
     try {
       last = await api("/api/analyze", { text, opts: opts() });
       status(summary(last));
@@ -104,6 +104,12 @@ const Analyze = (() => {
       h.append(b);
     }
     wrap.append(h);
+    if (game.wall_source === "tenhou-seed") {
+      const w = document.createElement("p");
+      w.className = "hint";
+      w.textContent = "Complete walls: rebuilt from Tenhou's shuffle seed, so every tile of every round is known.";
+      wrap.append(w);
+    }
     if (r.kind === "wall" && !r.verified_order) {
       const w = document.createElement("p");
       w.className = "az-warn";
@@ -244,7 +250,23 @@ const Analyze = (() => {
     run();
   }
 
+  // the Mahjong Soul helper as a bookmarklet: the readable source minus comment lines
+  async function bookmarklet() {
+    try {
+      const src = await (await fetch("majsoul-helper.js")).text();
+      const code = src.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+      $("#az-ms-bookmark").href = "javascript:" + encodeURIComponent(code);
+    } catch (_e) {
+      $("#az-ms-bookmark").removeAttribute("href");
+    }
+  }
+
   function start() {
+    bookmarklet();
+    $("#az-ms-bookmark").addEventListener("click", (e) => {
+      e.preventDefault();
+      status("Drag the link to your bookmarks bar, then click it on a Mahjong Soul replay.");
+    });
     $("#az-run").addEventListener("click", () => { aliases = {}; run(); });
     $("#az-files").addEventListener("change", (e) => {
       if (e.target.files.length) readFiles(e.target.files);

@@ -883,18 +883,34 @@ async function init() {
     if (!f) return;
     const text = await f.text();
     let payload;
-    try {
-      payload = JSON.parse(text);
-    } catch (_err) {
-      payload = { mjai: text };  // JSON lines: an mjai log
+    if (text.trimStart().startsWith("<")) {
+      payload = { mjlog: text };  // Tenhou mjlog XML
+    } else {
+      try {
+        payload = JSON.parse(text);
+      } catch (_err) {
+        payload = { mjai: text };  // JSON lines: an mjai log
+      }
     }
     try {
       view = await api("/api/replay/load", payload);
       render();
     } catch (err) {
-      $("#status").textContent = "Could not open that file (expects a playground log, tenhou.net/6 JSON or an mjai log): " + err.message;
+      $("#status").textContent = "Could not open that file (expects a playground log, tenhou.net/6 JSON, Tenhou mjlog XML or an mjai log): " + err.message;
     }
     e.target.value = "";
+  });
+  $("#load-link").addEventListener("click", async () => {
+    const text = prompt("A Tenhou or Riichi City game link or ID:");
+    if (!text) return;
+    $("#status").textContent = "Fetching the game…";
+    try {
+      view = await api("/api/replay/load", { text });
+      $("#status").textContent = "";
+      render();
+    } catch (err) {
+      $("#status").textContent = "Could not open that game: " + err.message;
+    }
   });
   $("#replay-pos").addEventListener("input", (e) => post("/api/replay/seek", { index: Number(e.target.value) }));
   $("#replay-prev").addEventListener("click", () => post("/api/replay/seek", { index: view.index - 1 }));

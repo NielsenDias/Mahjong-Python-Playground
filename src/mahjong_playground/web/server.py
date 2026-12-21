@@ -430,8 +430,25 @@ class Session:
     # -- replay viewer
 
     def load_replay(self, log: dict | list) -> None:
-        """A playground log, a tenhou.net/6 record, or mjai (an event list, or
-        ``{"mjai": "<JSON lines>"}``)."""
+        """A playground log, a tenhou.net/6 record, mjai (an event list, or
+        ``{"mjai": "<JSON lines>"}``), Tenhou mjlog XML (``{"mjlog": "<xml>"}``), or
+        ``{"text": "<a game link or ID>"}`` (fetched, #129)."""
+        from ..importers import import_mjlog
+
+        ref = ""
+        if isinstance(log, dict) and isinstance(log.get("text"), str):
+            from ..importers.fetch import parse_ref
+            from .analyze import _fetch
+
+            got = parse_ref(log["text"])
+            if got is None:
+                raise ValueError("not a Tenhou, Riichi City or Mahjong Soul link or ID")
+            fmt, text = _fetch(got)
+            ref = got.id
+            log = {"mjlog": text} if fmt == "mjlog" else json.loads(text)
+        if isinstance(log, dict) and isinstance(log.get("mjlog"), str):
+            self.replay = {"log": import_mjlog(log["mjlog"], ref=ref).log, "index": 0}
+            return
         if isinstance(log, dict) and isinstance(log.get("mjai"), str):
             log = [json.loads(x) for x in log["mjai"].splitlines() if x.strip()]
         if isinstance(log, list):

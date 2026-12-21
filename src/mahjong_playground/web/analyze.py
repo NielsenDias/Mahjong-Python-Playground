@@ -2,6 +2,9 @@
 
 ``analyze(text, opts)`` detects what was pasted (in this order):
 
+0. a game link or ID (Tenhou, Riichi City, Mahjong Soul; #129): fetched first, then read
+   as below; Tenhou mjlog XML (pasted or fetched) gets complete walls from its shuffle
+   seed;
 1. a JSON list of 136 ints: a wall in engine layout;
 2. a JSON object with a ``log`` list, a JSON list of them, or several pasted one after
    another: tenhou.net/6 games (Tenhou; Mahjong Soul and Riichi City via converters);
@@ -23,7 +26,8 @@ from dataclasses import replace
 
 from .. import favour, odds
 from ..config import DEFAULT_RULES
-from ..importers import ImportError_, import_tenhou6
+from ..importers import ImportError_, import_mjlog, import_tenhou6
+from ..importers.fetch import fetch_record, parse_ref
 from ..importers.mjai import import_mjai
 from ..importers.paishan import MAJSOUL_VERIFIED, parse_wall_text
 from ..log import GameLog
@@ -31,6 +35,7 @@ from ..tiles import tiles_to_string
 
 MAX_GAMES = 20
 WINDS = "ESWN"
+_fetch = fetch_record  # module alias: tests replace it (no network in tests)
 _BAD = (ImportError_, ValueError, KeyError, IndexError, TypeError, AttributeError)
 
 
@@ -49,6 +54,8 @@ def _values(text: str) -> list:
 
 def _detect(text: str, opts: dict) -> tuple[str, list]:
     """(format, items): items are walls ``(wall, aka)`` or game records per format."""
+    if text.lstrip().startswith(("<mjloggm", "<?xml")):
+        return "mjlog", [text]
     try:
         vals = _values(text)
     except json.JSONDecodeError as e:
@@ -88,9 +95,12 @@ def _detect(text: str, opts: dict) -> tuple[str, list]:
     raise ValueError("not a game log (tenhou.net/6, mjai, playground) or a 136-tile wall")
 
 
-def _load(fmt: str, item) -> tuple[GameLog, list[str] | None, list | None, str]:
+def _load(fmt: str, item, ref: str = "") -> tuple[GameLog, list[str] | None, list | None, str]:
     """(log, names or None, known masks or None, title)."""
     try:
+        if fmt == "mjlog":
+            r = import_mjlog(item, ref=ref)
+            return r.log, r.names, r.known, f"Tenhou {ref}" if ref else "Tenhou game"
         if fmt == "tenhou6":
             r = import_tenhou6(item)
             title = item.get("title") or item.get("ref") or ""
@@ -155,9 +165,14 @@ def analyze(text: str, opts: dict | None = None) -> dict:
         raise ValueError("paste a wall or one or more game logs")
     aliases = opts.get("aliases") or {}
     threads = max(1, min(8, (os.cpu_count() or 2) // 2))
+    ref = parse_ref(text)
+    if ref is not None:
+        _, text = _fetch(ref)  # ImportError_ (a ValueError) carries the message for the user
     fmt, items = _detect(text, opts)
     out = {"kind": "games", "format": fmt, "odds_available": odds.available(),
            "games": [], "accounts": [], "warnings": []}  # fmt: skip
+    if ref is not None:
+        out["source"] = {"client": ref.client, "id": ref.id}
     if fmt.endswith("-wall"):
         wall, aka = items[0]
         dealer = int(opts.get("dealer", 0)) % 4
@@ -174,7 +189,7 @@ def analyze(text: str, opts: dict | None = None) -> dict:
         raise ValueError(f"at most {MAX_GAMES} games at once (got {len(items)})")
     accounts: dict[str, dict] = {}
     for gi, item in enumerate(items):
-        gl, raw_names, known, title = _load(fmt, item)
+        gl, raw_names, known, title = _load(fmt, item, ref.id if ref is not None else "")
         names = _seat_names(raw_names, gi, aliases)
         rounds = []
         for ri, (st, start, res) in enumerate(_rounds_of(gl)):
@@ -183,6 +198,7 @@ def analyze(text: str, opts: dict | None = None) -> dict:
             rounds.append(_round(st, start, res, stats, names, gl.rules.aka))
         out["games"].append({"title": title or f"Game {gi + 1}", "names": names,
                              "log": gl.to_dict(), "rounds": rounds,
+                             "wall_source": (gl.source or {}).get("wall"),
                              "totals": _totals(rounds, names)})  # fmt: skip
         for p, name in enumerate(names):
             a = accounts.setdefault(name, {"name": name, "games": 0, "shanten": [], "fav": []})
