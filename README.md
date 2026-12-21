@@ -106,8 +106,10 @@ a chess engine's evaluation bar. From the current position, bots play the rest o
 few hundred times, knowing every hand but not the wall. The panel shows each seat's chance to
 finish 1st (also shown on the table, next to each seat's score) and its chance to win the current
 hand. **Wall favours** replays the hand on its real wall with slightly random play, to show
-which seat the wall was dealt for. In a game with a human the panel only appears with
-"Show all hands" on, since the odds use every player's hand. Tile art:
+which seat the wall was dealt for. Both are always shown, also while you play with the
+other hands hidden (they use every hand and the wall, so they give away information; the GUI
+is a playground). The Wall panel likewise always lists each seat's starting shanten, ukeire,
+dora and draws to tenpai on this wall; the wall's tiles need "Show all hands". Tile art:
 [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)
 (public domain).
 
