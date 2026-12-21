@@ -13,7 +13,7 @@ Multiple ron: the round's total score change is written with the first winner an
 changes with the others; the per-winner details are all present.
 """
 
-from ..actions import CHI_LOW, DAIMINKAN, KYUUSHU, PASS, PON, RIICHI, SELF_KAN, TSUMO
+from ..actions import CHI_LOW, DAIMINKAN, KYUUSHU, PON, RIICHI, SELF_KAN, TSUMO
 from ..agents import chi_types
 from ..engine import CALL, F_RED, F_TSUMOGIRI, M_DAIMINKAN, M_PON, SELF
 from ..log import GameLog
@@ -113,7 +113,7 @@ class _Round:
             a = CHI_LOW + pre.window_tile - t
         called = type_code(pre.window_tile, bool(pre.window_red))
         own_red = bool(red) and not pre.window_red
-        if a == PON or a == DAIMINKAN:
+        if a in (PON, DAIMINKAN):
             n = 2 if a == PON else 3
             own = _meld_codes(t, n, own_red)
             pos = {3: 0, 2: 1, 1: n}[rel]  # kamicha first, toimen middle, shimocha last
