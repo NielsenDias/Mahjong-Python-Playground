@@ -117,3 +117,99 @@ def test_session_wall_stats_when_revealed():
     assert [r["seat"] for r in ws] == [0, 1, 2, 3]
     s.reveal = False
     assert "wall_stats" not in s.view()
+
+
+# --- seats: every bot and network (#83) ------------------------------------------------
+
+from mahjong_playground.arena import BOTS  # noqa: E402
+from mahjong_playground.web import seats  # noqa: E402
+
+
+def test_catalog_has_every_registry_bot():
+    cat = seats.seat_catalog([], [])
+    names = {e["name"] for e in cat}
+    assert set(BOTS) <= names
+    for e in cat:
+        assert e["label"] and e["group"] and e["desc"]
+    groups = {e["group"] for e in cat}
+    assert {"Tier 1", "Tier 2", "Tier 3", "Tier 4"} <= groups
+
+
+def test_network_labels():
+    assert seats.network_label("mortal:/x/mortal_582500.pth") == "Mortal v4 (582k)"
+    assert seats.network_label("mortal:/x/mortal3.pth") == "Mortal v3"
+    assert seats.network_label("mortal:/x/other.pth") == "Mortal (other)"
+    assert seats.network_label("ckpt:runs/bc1/best.pt") == "Network bc1/best.pt"
+
+
+def test_networks_deduplicated_and_described(tmp_path):
+    ck = tmp_path / "run" / "best.pt"
+    ck.parent.mkdir()
+    ck.write_bytes(b"x")
+    name = f"ckpt:{ck}"
+    cat = seats.seat_catalog([name], [name, "random"])
+    nets = [e for e in cat if e["group"] == "Networks"]
+    assert [e["name"] for e in nets] == [name]
+    assert str(ck) in nets[0]["long"]
+
+
+def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
+    w = tmp_path / "mortal3.pth"
+    w.write_bytes(b"x")
+    monkeypatch.delenv("MORTAL_DIR", raising=False)
+    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], []) if e["group"] == "Networks"]
+    assert e["available"] is False and "MORTAL_DIR" in e["reason"]
+
+
+def test_missing_network_file_unavailable():
+    (e,) = [e for e in seats.seat_catalog(["ckpt:/nope/best.pt"], []) if e["group"] == "Networks"]
+    assert e["available"] is False and "not found" in e["reason"]
+
+
+def test_new_with_registry_bots_plays():
+    s = Session()
+    s.new({"seed": 4, "seats": ["riichi-book-one", "tanyao-only", "coward", "random"]})
+    assert [a.name for a in s.table.agents] == ["riichi-book-one", "tanyao-only", "coward",
+                                                "random"]  # fmt: skip
+    play_out(s)
+    assert s.game.over
+
+
+def test_new_with_bad_seat_keeps_game(monkeypatch):
+    monkeypatch.delenv("MORTAL_DIR", raising=False)
+    s = Session()
+    before = s.game
+    with pytest.raises(ValueError):
+        s.new({"seats": ["human", "mortal:/nope.pth", "random", "random"]})
+    with pytest.raises(ValueError):
+        s.new({"seats": ["human", "no-such-bot", "random", "random"]})
+    assert s.game is before
+
+
+def test_http_bots_and_eloworld(tmp_path):
+    from mahjong_playground.arena import pair_jobs, run
+
+    d = tmp_path / "ew"
+    d.mkdir()
+    run(pair_jobs(["random", "tsumogiri"], range(1)), server.DEFAULT_RULES, 1,
+        str(d / "games.jsonl"))  # fmt: skip
+    for folder, available in ((d, True), (tmp_path / "missing", False)):
+        httpd = server.serve(port=0, open_browser=False, eloworld=str(folder), extra_bots=[])
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        try:
+            bots = json.load(urllib.request.urlopen(base + "/api/bots"))["bots"]
+            assert set(BOTS) <= {b["name"] for b in bots}
+            ew = json.load(urllib.request.urlopen(base + "/api/eloworld?mode=global"))
+            assert ew["available"] is available
+            if available:
+                assert {r["bot"] for r in ew["rows"]} == {"random", "tsumogiri"}
+                h = json.load(urllib.request.urlopen(base + "/api/eloworld?mode=h2h&bots=random"))
+                assert h["bots"] == ["random"]
+                with pytest.raises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(base + "/api/eloworld?bots=nobody")
+                assert e.value.code == 400
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
