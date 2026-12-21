@@ -68,7 +68,9 @@ The GUI runs in its own process: choose who sits in each seat (you, any of the E
 bots, or a network), show all hands and the wall, watch bot-only games step by step, set up
 a custom first hand, and download or replay game logs.
 
-- **Seats.** The seat menu lists every registered bot by tier, plus a **Networks** group:
+- **Seats.** The seat menu lists every registered bot and network strongest first, grouped
+  into skill bands by Elo World rating (unrated bots last), with the Elo next to each name.
+  Networks come from
   `--bot mortal:PATH.pth` / `--bot ckpt:PATH.pt` (repeatable) add Mortal weights or our own
   checkpoints. A network that can't load (no torch, no `MORTAL_DIR`, missing file) is shown
   greyed out with the reason. `scripts/gui.sh` sets `MORTAL_DIR` and adds every `*.pth` in
@@ -87,7 +89,16 @@ a custom first hand, and download or replay game logs.
   synthesised in the browser with WebAudio (no audio files). Mute and volume sit under
   the table controls.
 - **Scenario editor.** "Set up the first hand" takes tile strings or clicks on a tile
-  palette; it flags hands over 13 tiles and tiles used more than four times. With the C++ core installed, a **win odds** panel works like
+  palette; it flags hands over 13 tiles and tiles used more than four times.
+- **Table.** Upright player plates (name, wind, score, dealer, riichi) glow on the player
+  to act; the newest discard is outlined. The round-end panel names the winner and shows
+  each score before → after, with dora and ura dora indicators.
+- **Keyboard and helpers.** ←/→ pick a tile, Enter discards, 1–9 press the action buttons,
+  Esc passes. **Skip calls** auto-passes chi/pon/kan offers (never ron). **Discard hints**
+  (off by default) mark the discards that keep you tenpai, with their waits, how many of
+  each you haven't seen (your hand, melds, ponds, dora indicators only) and furiten.
+
+With the C++ core installed, a **win odds** panel works like
 a chess engine's evaluation bar. From the current position, bots play the rest of the game a
 few hundred times, knowing every hand but not the wall. The panel shows each seat's chance to
 finish 1st (also shown on the table, next to each seat's score) and its chance to win the current

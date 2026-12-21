@@ -69,6 +69,12 @@ class ResultsStore:
             return []
         return [r["bot"] for r in self._global_summary()["leaderboard"]]
 
+    def ratings(self) -> dict[str, int]:
+        """Global Elo of every bot in the current-rules games (empty without results)."""
+        if not self.available():
+            return {}
+        return {r["bot"]: r["elo"] for r in self._global_summary()["leaderboard"]}
+
     def view(self, bots: list[str], mode: str) -> dict:
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {mode!r}")

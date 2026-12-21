@@ -33,19 +33,34 @@ function tileEl(id, opts = {}) {
     return el;
   }
   const t = id >> 2;
+  el.dataset.t = String(t);
   const face = RED.has(id) ? FACES[t] + "-Dora" : FACES[t];
   const img = document.createElement("img");
   img.src = `/tiles/${face}.svg`;
   img.alt = "";
   el.appendChild(img);
+  if (t === 31) el.classList.add("haku"); // the haku face is blank in this tile set: draw its frame
   el.setAttribute("aria-label", tileName(id));
   el.title = tileName(id);
   return el;
 }
 
+// "discard 6z" -> "discard Green", "daiminkan" -> "open kan" (#117)
+const VERBS = { daiminkan: "open kan", kyuushu: "abort (nine terminals)", tsumo: "tsumo (win)", ron: "ron (win)" };
+function prettyMove(name) {
+  if (/^kyuushu/.test(name || "")) return VERBS.kyuushu;
+  return String(name || "").split(" ").map((w) => {
+    const m = /^([0-9])([mpsz])$/.exec(w);
+    if (!m) return VERBS[w] || w;
+    const suit = "mpsz".indexOf(m[2]);
+    if (m[1] === "0") return tileName([16, 52, 88][suit]); // red five
+    return tileName((suit * 9 + Number(m[1]) - 1) * 4 + 1);
+  }).join(" ");
+}
+
 function tileName(id) {
   const t = id >> 2;
-  if (t >= 27) return ["East", "South", "West", "North", "White", "Green", "Red"][t - 27];
+  if (t >= 27) return ["East", "South", "West", "North", "White dragon", "Green dragon", "Red dragon"][t - 27];
   const n = RED.has(id) ? "red 5" : String((t % 9) + 1);
   return n + " " + ["man", "pin", "sou"][Math.floor(t / 9)];
 }
@@ -87,12 +102,20 @@ function render() {
     renderSeat(document.querySelector(`.layer[data-pos="${pos}"]`), s, p, pos, me === p ? legal : [], v);
   }
   renderCompass(s, viewer);
+  renderPlates(s, viewer, v);
+  markLatestDiscard(s, viewer, v);
+  const myTurn = !replay && waiting.length > 0 && !v.round_end && !willAutoPass(v, legal);
+  document.querySelector('.layer[data-pos="0"]').classList.toggle("my-turn", myTurn);
+  $("#status").classList.toggle("my-turn", myTurn);
   renderActions(legal, me, s);
   renderSide(v);
   renderResult(v);
   renderOdds();
   requestOdds();
-  soundCues(prevView, v);
+  soundCues(prevView, v, willAutoPass(v, legal));
+  autoPass(v, legal, me);
+  renderHints(v, me);
+  if (v.mode === "play" && v.over && prevView && !prevView.over) $("#new-game").open = true;
   prevView = v;
   schedule();
 }
@@ -101,11 +124,6 @@ function renderSeat(layer, s, p, pos, legal, v) {
   layer.replaceChildren();
   const seat = s.seats[p];
   const big = pos === 0;
-
-  const name = document.createElement("div");
-  name.className = "seat-name";
-  name.textContent = botLabel(v.mode === "replay" ? (v.agents[p] || "") : v.names[p]);
-  layer.appendChild(name);
 
   const row = document.createElement("div");
   row.className = "hand-row";
@@ -156,6 +174,56 @@ function renderSeat(layer, s, p, pos, legal, v) {
   layer.appendChild(pond);
 }
 
+function seatName(v, p) {
+  if (v.mode === "play" && v.kinds[p] === "human") return "You";
+  return botLabel(v.mode === "replay" ? (v.agents[p] || `Seat ${p}`) : v.names[p]);
+}
+
+// Upright plates in the table corners: wind, name, score, dealer, riichi, turn (#112, #113).
+function renderPlates(s, viewer, v) {
+  const box = $("#plates");
+  box.replaceChildren();
+  for (let pos = 0; pos < 4; pos++) {
+    const p = (viewer + pos) % 4;
+    const seat = s.seats[p];
+    const el = document.createElement("div");
+    const turn = s.turn === p && s.phase !== 2 && !v.round_end;
+    el.className = `plate pl-${pos}` + (turn ? " turn" : "") + (seat.riichi ? " riichi" : "");
+    const name = seatName(v, p);
+    el.title = `Seat ${p}, ${WINDS[seat.wind]}${seat.wind === "E" ? " (dealer)" : ""}: ${name}`;
+    el.innerHTML = `<span class="wind">${KANJI[seat.wind]}</span>` +
+      `<span class="who"><span class="name">${escapeHtml(name)}</span>` +
+      `<span class="score">${seat.score.toLocaleString()}</span></span>` +
+      (seat.wind === "E" ? '<span class="chip" title="Dealer">dealer</span>' : "") +
+      (seat.riichi ? '<span class="stick" title="Riichi"></span>' : "");
+    box.appendChild(el);
+  }
+}
+
+// The newest discard on the table: outline it, and drop it in when it just arrived (#113).
+let latest = null;     // {p, n, fresh}: seat that discarded last and its pond length then
+let latestLens = null; // pond lengths at the previous render
+function markLatestDiscard(s, viewer, v) {
+  const lens = s.seats.map((x) => x.discards.length);
+  if (v.mode === "replay") { // the log says exactly who moved last
+    const la = v.last_action;
+    const stepped = prevView && prevView.mode === "replay" && v.index === prevView.index + 1;
+    latest = la && /^(discard|riichi)/.test(la.name) ? { p: la.seat, n: lens[la.seat], fresh: stepped } : null;
+  } else if (latestLens) {
+    for (let p = 0; p < 4; p++) if (lens[p] === latestLens[p] + 1) latest = { p, n: lens[p], fresh: true };
+  }
+  if (latest && lens[latest.p] !== latest.n) latest = null; // new round or replay jump
+  latestLens = lens;
+  if (!latest) return;
+  const pos = (latest.p - viewer + 4) % 4;
+  const tile = document.querySelector(`.layer[data-pos="${pos}"] .pond`)?.lastElementChild;
+  if (tile) {
+    tile.classList.add("latest");
+    if (latest.fresh) tile.classList.add("fresh");
+  }
+  latest.fresh = false;
+}
+
 function renderCompass(s, viewer) {
   const c = $("#compass");
   c.replaceChildren();
@@ -193,8 +261,9 @@ function renderActions(legal, seat, s) {
   bar.replaceChildren();
   const others = legal.filter((a) => a.kind !== "discard");
   if (!others.length) return;
-  for (const a of others) {
+  others.forEach((a, i) => {
     const b = document.createElement("button");
+    if (i < 9) b.insertAdjacentHTML("beforeend", `<span class="key" aria-hidden="true">${i + 1}</span>`);
     const label = { tsumo: "Tsumo", ron: "Ron", riichi: "Riichi", pon: "Pon", daiminkan: "Kan",
       kyuushu: "Abort (nine terminals)", pass: "Pass", chi: "Chi", kan: "Kan" }[a.kind] || a.name;
     b.append(label);
@@ -204,7 +273,7 @@ function renderActions(legal, seat, s) {
     if (["chi", "pon", "daiminkan", "ron"].includes(a.kind) && s.call_tile >= 0) b.appendChild(tileEl(s.call_tile));
     b.addEventListener("click", () => post("/api/act", { seat, action: a.action }));
     bar.appendChild(b);
-  }
+  });
 }
 
 function renderSide(v) {
@@ -218,18 +287,20 @@ function renderSide(v) {
     status.textContent = `Replay of seed ${v.seed}: move ${v.index} of ${v.length}`;
     $("#replay-pos").max = v.length;
     $("#replay-pos").value = v.index;
-    $("#replay-info").textContent = v.last_action ? `Seat ${v.last_action.seat}: ${v.last_action.name}` : "Start of game";
+    $("#replay-info").textContent = v.last_action ? `${seatName(v, v.last_action.seat)}: ${prettyMove(v.last_action.name)}` : "Start of game";
   } else if (v.over) {
     status.textContent = "Game over.";
   } else if (v.round_end) {
     status.textContent = "Round over.";
   } else if (v.waiting.length) {
-    status.textContent = v.legal[String(v.waiting[0])].every((a) => a.kind === "discard") ? "Your turn: pick a tile to discard." : "Your call.";
+    status.textContent = v.legal[String(v.waiting[0])].some((a) => a.kind === "discard") ? "Your turn: pick a tile to discard." : "Your call: claim the tile or pass.";
   } else {
     status.textContent = `Seed ${v.seed}`;
   }
   const humans = replay ? [] : v.kinds.filter((k) => k === "human");
   $("#watch-controls").hidden = humans.length > 0;
+  $("#keys-hint").hidden = !humans.length;
+  $("#skip-calls").closest(".row").hidden = !humans.length;
   $("#auto").setAttribute("aria-pressed", String(autoplay));
   $("#reveal").checked = !!v.reveal;
   if (!replay && !formDirty) {
@@ -248,7 +319,8 @@ function renderSide(v) {
       if (!m) return;
       const div = document.createElement("div");
       div.className = "move";
-      div.innerHTML = `<b>Seat ${p}</b> (${escapeHtml(botLabel(v.names[p]))}): ${m.name}`;
+      const wind = v.state.seats[p].wind;
+      div.innerHTML = `<b>${KANJI[wind]} ${escapeHtml(seatName(v, p))}</b>: ${escapeHtml(prettyMove(m.name))}`;
       const info = m.info;
       if (info && info.candidates) {
         const sh = info.shanten;
@@ -256,7 +328,7 @@ function renderSide(v) {
         const ol = document.createElement("ol");
         for (const c of info.candidates.slice(0, 4)) {
           const li = document.createElement("li");
-          li.textContent = c.name + (c.ukeire !== undefined ? `, ${c.ukeire} improving tiles` : "");
+          li.textContent = prettyMove(c.name) + (c.ukeire !== undefined ? `, ${c.ukeire} improving tiles` : "");
           ol.appendChild(li);
         }
         div.appendChild(ol);
@@ -267,7 +339,7 @@ function renderSide(v) {
         const ol = document.createElement("ol");
         for (const c of info.top) {
           const li = document.createElement("li");
-          li.textContent = info.kind === "policy" ? `${c.name}, ${(100 * c.p).toFixed(0)}%` : `${c.name}, Q ${Number(c.q).toFixed(2)}`;
+          li.textContent = info.kind === "policy" ? `${prettyMove(c.name)}, ${(100 * c.p).toFixed(0)}%` : `${prettyMove(c.name)}, Q ${Number(c.q).toFixed(2)}`;
           ol.appendChild(li);
         }
         div.appendChild(ol);
@@ -338,16 +410,29 @@ function renderResult(v) {
   const titles = { tsumo: "Tsumo", ron: "Ron", ryuukyoku: "Exhaustive draw", nagashi_mangan: "Nagashi mangan",
     kyuushu: "Aborted: nine terminals", suufon_renda: "Aborted: four winds", suucha_riichi: "Aborted: four riichi",
     suukaikan: "Aborted: four kans", sanchahou: "Aborted: triple ron" };
+  const st = re.state;
+  const winners = r.winners || [];
+  const nameOf = (p) => seatName(v, p);
   const h2 = document.createElement("h2");
-  h2.textContent = titles[r.kind] || r.kind;
+  if ((r.kind === "ron" || r.kind === "tsumo") && winners.length) {
+    const who = winners.map(nameOf).join(" and ");
+    const verb = winners.length > 1 || who === "You" ? "win" : "wins";
+    const from = r.loser >= 0 ? ` from ${nameOf(r.loser)}` : "";
+    h2.textContent = r.kind === "ron" ? `${who} ${verb} by ron${from}` : `${who} ${verb} by tsumo`;
+  } else {
+    h2.textContent = titles[r.kind] || r.kind;
+  }
   card.appendChild(h2);
-  for (const h of r.hands || []) {
+  (r.hands || []).forEach((h, i) => {
     const p = document.createElement("p");
     p.className = "yaku";
-    p.textContent = `${h.han} han ${h.fu} fu${h.yaku_level ? " (" + h.yaku_level + ")" : ""}: ${h.yaku.join(", ")}`;
+    const c = h.cost || {};
+    const sticks = c.kyoutaku_bonus ? ` (incl. ${c.kyoutaku_bonus.toLocaleString()} from riichi sticks)` : "";
+    const pts = c.total ? `, ${c.total.toLocaleString()} points${sticks}` : "";
+    const lead = winners.length > 1 ? `${nameOf(winners[i])}: ` : "";
+    p.textContent = `${lead}${h.han} han ${h.fu} fu${h.yaku_level ? " (" + h.yaku_level + ")" : ""}${pts}: ${h.yaku.join(", ")}`;
     card.appendChild(p);
-  }
-  const st = re.state;
+  });
   const hands = document.createElement("div");
   hands.className = "hands";
   for (let p = 0; p < 4; p++) {
@@ -358,11 +443,15 @@ function renderResult(v) {
     if ((r.winners || []).includes(p)) tags.push("won");
     if (r.loser === p) tags.push("dealt in");
     if ((r.tenpai || []).includes(p)) tags.push("tenpai");
-    who.textContent = `Seat ${p} ${st.seats[p].wind}` + (tags.length ? ` (${tags.join(", ")})` : "");
+    who.textContent = `${KANJI[st.seats[p].wind]} ${nameOf(p)}` + (tags.length ? ` (${tags.join(", ")})` : "");
     const delta = document.createElement("span");
     const d = r.deltas[p];
     delta.className = "delta " + (d > 0 ? "plus" : d < 0 ? "minus" : "");
-    delta.textContent = d > 0 ? "+" + d : String(d);
+    // the state already includes the deltas, and a riichi deposit made this round
+    const after = st.seats[p].score;
+    const before = after - d + (st.seats[p].riichi ? 1000 : 0);
+    delta.innerHTML = `<span class="d">${d > 0 ? "+" : ""}${d.toLocaleString()}</span>` +
+      `<span class="hint">${before.toLocaleString()} → ${after.toLocaleString()}</span>`;
     const tiles = document.createElement("span");
     tiles.style.display = "flex";
     (st.seats[p].hand || []).forEach((id) => tiles.appendChild(tileEl(id)));
@@ -384,11 +473,16 @@ function renderResult(v) {
     hands.appendChild(row);
   }
   card.appendChild(hands);
-  if (re.result && re.result.ura && re.result.ura.length && (r.hands || []).some((h) => h.yaku.some((y) => /Riichi/.test(y)))) {
-    const p = document.createElement("p");
-    p.className = "yaku";
-    p.textContent = "Ura dora indicators: " + re.result.ura.map(tileName).join(", ");
+  const indicators = (label, ids) => {
+    const p = document.createElement("div");
+    p.className = "indicators";
+    p.append(label);
+    ids.forEach((id) => p.appendChild(tileEl(id)));
     card.appendChild(p);
+  };
+  if (st.dora && st.dora.length) indicators("Dora indicators", st.dora);
+  if (re.result && re.result.ura && re.result.ura.length && (r.hands || []).some((h) => h.yaku.some((y) => /Riichi/.test(y)))) {
+    indicators("Ura dora indicators", re.result.ura);
   }
   if (v.mode !== "replay") {
     const btn = document.createElement("button");
@@ -488,7 +582,7 @@ function actionSound(name) {
 }
 
 // Pick sounds by comparing successive views; jumps (replay seeks, new games) stay silent.
-function soundCues(prev, v) {
+function soundCues(prev, v, quietTurn = false) {
   if (!prev || prev === v || prev.mode !== v.mode || prev.seed !== v.seed) return;
   const fast = v.mode === "play" && Number($("#speed").max) - Number($("#speed").value) < 150;
   let step;
@@ -504,13 +598,99 @@ function soundCues(prev, v) {
       if (JSON.stringify(v.last[p]) !== JSON.stringify(prev.last[p])) name = v.last[p] && v.last[p].name;
     }
     end = v.round_end && v.round_end.result.kind;
-    if (!prev.waiting.length && v.waiting.length && !v.round_end) Sound.play("yourTurn");
+    if (!prev.waiting.length && v.waiting.length && !v.round_end && !quietTurn) Sound.play("yourTurn");
   }
   if (!step) return;
   if (end && !(prev.round_end)) Sound.play(end === "tsumo" || end === "ron" ? "win" : "roundEnd");
   else {
     const snd = actionSound(name);
     if (snd) Sound.play(snd, fast);
+  }
+}
+
+// --- discard hints (#119) ------------------------------------------------------------
+
+let showHints = localStorage.getItem("mjp.hints") === "1";
+const typeName = (t) => tileName(t * 4 + 1);
+
+function renderHints(v, me) {
+  const box = $("#hints");
+  let hints = showHints && v.mode === "play" && v.hints ? v.hints[String(me)] : null;
+  box.hidden = !hints;
+  box.replaceChildren();
+  if (!hints) return;
+  if (!hints.length) {
+    box.innerHTML = '<p class="hint">No discard makes you tenpai yet.</p>';
+    return;
+  }
+  const legalTypes = new Set((v.legal[String(me)] || []).filter((a) => a.kind === "discard").map((a) => a.tile >> 2));
+  hints = hints.filter((h) => legalTypes.has(h.tile)); // e.g. kuikae or riichi forbid some cuts
+  if (!hints.length) {
+    box.innerHTML = '<p class="hint">No discard makes you tenpai yet.</p>';
+    return;
+  }
+  const byType = new Map(hints.map((h) => [h.tile, h]));
+  for (const el of document.querySelectorAll('.layer[data-pos="0"] button.tile.legal')) {
+    const h = byType.get(Number(el.dataset.t));
+    if (!h) continue;
+    el.classList.add("tenpai-cut");
+    el.appendChild(Object.assign(document.createElement("span"), { className: "tenpai-badge" }));
+    el.title += ` — tenpai: waits on ${h.waits.map((w) => typeName(w.tile)).join(", ")}, ${h.left} left` + (h.furiten ? " (furiten)" : "");
+  }
+  const ul = document.createElement("ul");
+  for (const h of [...hints].sort((a, b) => b.left - a.left)) {
+    const li = document.createElement("li");
+    li.append("Cut ", tileEl(h.tile * 4 + 1), " → ");
+    for (const w of h.waits) {
+      const span = document.createElement("span");
+      span.className = "wait";
+      span.append(tileEl(w.tile * 4 + 1), `×${w.left}`);
+      li.append(span);
+    }
+    li.insertAdjacentHTML("beforeend", ` <b>${h.left} left</b>` + (h.furiten ? ' <span class="furiten">furiten</span>' : ""));
+    ul.appendChild(li);
+  }
+  box.append(Object.assign(document.createElement("p"), { className: "hint", textContent: "Tenpai discards (unseen tiles counted from your hand and the table):" }), ul);
+}
+
+// --- skip calls and keyboard (#118) ------------------------------------------------
+
+let skipCalls = localStorage.getItem("mjp.skipCalls") === "1";
+const CALLS = new Set(["chi", "pon", "daiminkan"]);
+
+let autoPassed = null; // the view already auto-passed (render can run twice on one view)
+function willAutoPass(v, legal) {
+  if (!skipCalls || v.mode !== "play" || v.round_end || !legal.length) return false;
+  return legal.some((a) => a.kind === "pass") && legal.every((a) => a.kind === "pass" || CALLS.has(a.kind));
+}
+
+function autoPass(v, legal, seat) {
+  if (!willAutoPass(v, legal) || autoPassed === v) return;
+  autoPassed = v;
+  const pass = legal.find((a) => a.kind === "pass");
+  setTimeout(() => { if (view === v) post("/api/act", { seat, action: pass.action }); }, 0);
+}
+
+function onKey(e) {
+  if (!view || view.mode !== "play" || $("#results-view") && !$("#results-view").hidden) return;
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tiles = [...document.querySelectorAll('.layer[data-pos="0"] button.tile.legal')];
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    if (!tiles.length) return;
+    e.preventDefault();
+    const i = tiles.indexOf(document.activeElement);
+    const step = e.key === "ArrowRight" ? 1 : -1;
+    const next = i < 0 ? (step > 0 ? 0 : tiles.length - 1) : (i + step + tiles.length) % tiles.length;
+    tiles[next].focus();
+    return;
+  }
+  const buttons = [...document.querySelectorAll("#actions button")];
+  if (/^[1-9]$/.test(e.key) && buttons[Number(e.key) - 1]) {
+    e.preventDefault();
+    buttons[Number(e.key) - 1].click();
+  } else if (e.key === "Escape") {
+    const pass = buttons.find((b) => b.classList.contains("pass"));
+    if (pass) { e.preventDefault(); pass.click(); }
   }
 }
 
@@ -542,14 +722,14 @@ function seatOptions(sel, current) {
   sel.replaceChildren(new Option("You", "human"));
   const groups = new Map();
   for (const b of BOTS) {
-    if (!groups.has(b.group)) groups.set(b.group, []);
-    groups.get(b.group).push(b);
+    if (!groups.has(b.band)) groups.set(b.band, []);  // skill bands, strongest first
+    groups.get(b.band).push(b);
   }
   for (const [g, list] of groups) {
     const og = document.createElement("optgroup");
     og.label = g;
     for (const b of list) {
-      const o = new Option(b.label, b.name);
+      const o = new Option(b.elo != null ? `${b.label} · ${b.elo}` : b.label, b.name);
       o.title = b.available ? b.desc : b.reason;
       o.disabled = !b.available;
       og.appendChild(o);
@@ -611,6 +791,7 @@ function newGame() {
   if (hands.some(Boolean) || draws || dora) cfg.scenario = { hands, draws, dora };
   autoplay = false;
   formDirty = false;
+  $("#new-game").open = false; // keep the table and Last moves in view during play (#116)
   post("/api/new", cfg);
 }
 
@@ -639,6 +820,12 @@ async function init() {
   $("#step").addEventListener("click", () => { autoplay = false; stepBot(); });
   $("#auto").addEventListener("click", () => { autoplay = !autoplay; render(); });
   $("#speed").addEventListener("change", () => render());
+  const speedLabel = () => {
+    const ms = Number($("#speed").max) - Number($("#speed").value);
+    $("#speed-ms").textContent = ms ? `${ms} ms/move` : "instant";
+  };
+  $("#speed").addEventListener("input", speedLabel);
+  speedLabel();
   $("#mute").checked = Sound.muted;
   $("#volume").value = Sound.volume;
   $("#mute").addEventListener("change", (e) => Sound.setMuted(e.target.checked));
@@ -686,6 +873,19 @@ async function init() {
   $("#replay-prev").addEventListener("click", () => post("/api/replay/seek", { index: view.index - 1 }));
   $("#replay-next").addEventListener("click", () => post("/api/replay/seek", { index: view.index + 1 }));
   $("#replay-close").addEventListener("click", () => post("/api/replay/close"));
+  $("#show-hints").checked = showHints;
+  $("#show-hints").addEventListener("change", (e) => {
+    showHints = e.target.checked;
+    localStorage.setItem("mjp.hints", showHints ? "1" : "0");
+    if (view) render();
+  });
+  $("#skip-calls").checked = skipCalls;
+  $("#skip-calls").addEventListener("change", (e) => {
+    skipCalls = e.target.checked;
+    localStorage.setItem("mjp.skipCalls", skipCalls ? "1" : "0");
+    if (view) render();
+  });
+  document.addEventListener("keydown", onKey);
   document.addEventListener("keydown", (e) => {
     if (view && view.mode === "replay" && e.target.tagName !== "INPUT") {
       if (e.key === "ArrowRight") post("/api/replay/seek", { index: view.index + 1 });

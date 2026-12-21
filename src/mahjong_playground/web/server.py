@@ -46,6 +46,7 @@ from ..log import WIND_NAMES, GameLog, rules_from_dict
 from ..runner import Table
 from ..scoring import meld_types
 from ..testing import make_wall
+from .hints import discard_hints
 from .results import MODES, ResultsStore
 from .seats import NETWORK_PREFIXES, network_status, seat_catalog
 
@@ -329,6 +330,12 @@ class Session:
             "state": state_view(st, self.viewer(), self.reveal),
             "round_end": self.round_end,
             "waiting": waiting,
+            # discard hints (#119): own hand + public tiles only, for humans about to discard
+            "hints": {
+                str(p): discard_hints(st, p)
+                for p in waiting
+                if st.phase != CALL and not self.round_end
+            },
             "legal": {
                 str(p): [_action_info(a, st) for a in mask_to_list(g.legal_actions(p))]
                 for p in waiting
@@ -456,8 +463,9 @@ class Session:
             last = {"seat": p, "name": action_name(a)}
             if r is not None:
                 st.step(p, a, validate=False)
-                result = {"kind": r.kind, "winners": list(r.winners), "deltas": list(r.deltas),
-                          "state": state_view(st, 0, True)}  # fmt: skip
+                result = {"kind": r.kind, "winners": list(r.winners), "loser": r.loser,
+                          "deltas": list(r.deltas), "hands": [dict(h) for h in r.hands],
+                          "tenpai": list(r.tenpai), "state": state_view(st, 0, True)}  # fmt: skip
             else:
                 result = None
         return {
@@ -496,7 +504,7 @@ def export_log_as(log: GameLog, fmt: str):
 
 
 def bots_view() -> dict:
-    return {"bots": seat_catalog(EXTRA_BOTS, STORE.bots() if STORE else [])}
+    return {"bots": seat_catalog(EXTRA_BOTS, STORE.ratings() if STORE else {})}
 
 
 def eloworld_view(query: dict) -> dict:
