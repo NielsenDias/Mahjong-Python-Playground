@@ -88,6 +88,11 @@
         <label for="speed">Bot speed</label>
         <input type="range" id="speed" min="0" max="1200" step="50" value="450">
       </div>
+      <div class="row" id="sound-controls">
+        <label class="check"><input type="checkbox" id="mute"> Mute</label>
+        <label for="volume">Volume</label>
+        <input type="range" id="volume" min="0" max="1" step="0.05" value="0.5">
+      </div>
       <div class="row" id="watch-controls">
         <button id="step">Step</button>
         <button id="auto" aria-pressed="false">Autoplay</button>
@@ -152,6 +157,7 @@
     </section>
   </aside>
 </main>
+<script src="/sound.js"></script>
 <script src="/results.js"></script>
 <script src="/app.js"></script>
 </body>

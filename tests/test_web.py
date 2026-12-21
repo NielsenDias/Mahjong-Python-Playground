@@ -324,7 +324,7 @@ def test_static_files_served():
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
         html = urllib.request.urlopen(base + "/").read().decode()
-        for name in ("results.js", "app.js"):
+        for name in ("results.js", "sound.js", "app.js"):
             assert f'src="/{name}"' in html
             r = urllib.request.urlopen(f"{base}/{name}")
             assert r.status == 200 and "javascript" in r.headers["Content-Type"]

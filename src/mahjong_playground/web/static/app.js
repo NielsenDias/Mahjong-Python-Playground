@@ -20,6 +20,7 @@ let formDirty = false;
 let odds = null;
 let oddsKey = null;
 let oddsBusy = false;
+let prevView = null;
 
 // --- tiles -------------------------------------------------------------------------
 
@@ -91,6 +92,8 @@ function render() {
   renderResult(v);
   renderOdds();
   requestOdds();
+  soundCues(prevView, v);
+  prevView = v;
   schedule();
 }
 
@@ -474,6 +477,43 @@ function renderOdds() {
     "“Wall favours” replays this hand on its real wall with slightly random play.";
 }
 
+// --- sounds (#70) ------------------------------------------------------------------
+
+function actionSound(name) {
+  const w = (name || "").split(" ")[0];
+  if (w === "discard") return "discard";
+  if (w === "riichi") return "riichi";
+  if (["chi", "pon", "kan", "daiminkan"].includes(w)) return "call";
+  return null;
+}
+
+// Pick sounds by comparing successive views; jumps (replay seeks, new games) stay silent.
+function soundCues(prev, v) {
+  if (!prev || prev === v || prev.mode !== v.mode || prev.seed !== v.seed) return;
+  const fast = v.mode === "play" && Number($("#speed").max) - Number($("#speed").value) < 150;
+  let step;
+  let name = null;
+  let end = null;
+  if (v.mode === "replay") {
+    step = v.index === prev.index + 1;
+    name = v.last_action && v.last_action.name;
+    end = v.round_end && v.round_end.kind;
+  } else {
+    step = v.n_actions === prev.n_actions + 1;
+    for (let p = 0; p < 4; p++) {
+      if (JSON.stringify(v.last[p]) !== JSON.stringify(prev.last[p])) name = v.last[p] && v.last[p].name;
+    }
+    end = v.round_end && v.round_end.result.kind;
+    if (!prev.waiting.length && v.waiting.length && !v.round_end) Sound.play("yourTurn");
+  }
+  if (!step) return;
+  if (end && !(prev.round_end)) Sound.play(end === "tsumo" || end === "ron" ? "win" : "roundEnd");
+  else {
+    const snd = actionSound(name);
+    if (snd) Sound.play(snd, fast);
+  }
+}
+
 // --- bot pacing --------------------------------------------------------------------
 
 function schedule() {
@@ -598,6 +638,10 @@ async function init() {
   $("#step").addEventListener("click", () => { autoplay = false; stepBot(); });
   $("#auto").addEventListener("click", () => { autoplay = !autoplay; render(); });
   $("#speed").addEventListener("change", () => render());
+  $("#mute").checked = Sound.muted;
+  $("#volume").value = Sound.volume;
+  $("#mute").addEventListener("change", (e) => Sound.setMuted(e.target.checked));
+  $("#volume").addEventListener("input", (e) => Sound.setVolume(e.target.value));
   $("#download").addEventListener("click", async () => {
     const fmt = $("#log-format").value;
     try {
