@@ -209,6 +209,23 @@ tile choice when it says fold, riichi whenever legal, last-hand placement sense.
 about `envs x steps x 7 KB` for the rollout (~56 MB by default). On CPU expect ~2k
 steps/s.
 
+#### League training
+
+`mahjong-league` is PPO for one learner against a pool of frozen opponents (#127). At
+each table the learner takes 1 or 2 seats; the others go to one opponent picked by
+prioritized fictitious self-play (the opponents it beats least come up most). The pool
+holds the `--opponents` checkpoints forever plus a snapshot of the learner every
+`--snapshot-every` updates (newest `--pool-size` kept), and `--heuristic-envs` of the
+tables also seat two native heuristic bots. A KL term (`--kl-coef`) keeps the learner
+near its starting checkpoint, and the first `--warmup` updates train only the value head.
+
+```bash
+mahjong-league --resume runs/bc1/best.pt --opponents runs/bc1/best.pt -o runs/league1
+```
+
+`log.csv` has the usual PPO stats plus each opponent's recent win rate; `--eval-every`
+plays duplicate games against `--eval-opponents` (default `heuristic-plus,book-plus`).
+
 #### Warm start from human games (behaviour cloning)
 
 `mahjong-bc` learns to imitate human play from mjai logs, the format Mortal trains on.

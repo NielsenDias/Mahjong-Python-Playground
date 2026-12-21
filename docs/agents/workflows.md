@@ -71,6 +71,8 @@ Run long ones in the background with a log file. Output: `games.jsonl` (cache, a
   Progress is in `runs/bcN/log.jsonl`; `best.pt` / `last.pt` are saved at each eval.
 - **PPO:** `mahjong-train --bots 3 --updates 500 -o runs/ppoN`; warm start with
   `--resume runs/bc1/best.pt`. `mahjong-train -h` lists every option.
+- **League PPO:** `mahjong-league --resume runs/bc1/best.pt --opponents runs/bc1/best.pt
+  -o runs/leagueN` (learner vs a PFSP pool of frozen checkpoints and its own snapshots).
 - **Evaluate a checkpoint:** use it as `ckpt:PATH` in `mahjong-eloworld` or
   `python -m mahjong_playground.evaluate`.
 - Training is CPU-bound on this laptop. If the power profile throttles it, tell the
