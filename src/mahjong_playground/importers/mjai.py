@@ -53,6 +53,7 @@ class MjaiResult:
     warnings: list[str] = field(default_factory=list)
     final_scores: list[int] = field(default_factory=list)
     ranking: list[int] = field(default_factory=list)  # seats, 1st to 4th
+    known: list[list[bool]] = field(default_factory=list)  # shown wall positions (#132)
 
 
 def _split(events: list[dict]) -> list[list[dict]]:
@@ -158,14 +159,15 @@ def import_mjai(events: list[dict] | str, rules: RuleConfig | None = None) -> Mj
             rules = replace(rules, aka=bool(st.get("aka_flag", True)),
                             game_length="tonpuusen" if st.get("kyoku_first") == 4
                             else "hanchan")  # fmt: skip
-    plans, rounds = [], []
+    plans, rounds, known = [], [], []
     for i, evs in enumerate(_split(events)):
         try:
             setup, haipai, out, dora, ura, res, deltas = _round_plan(evs)
-            setup["wall"] = _build_wall(haipai, out, dora, ura, rules.aka)
+            setup["wall"], seen = _build_wall(haipai, out, dora, ura, rules.aka)
         except (_Desync, KeyError, ValueError, IndexError) as e:
             raise ImportError_(f"round {i}: {e}") from None
         rounds.append(setup)
+        known.append(seen)
         plans.append((i, out, res))
     if not rounds:
         raise ImportError_("no rounds")
@@ -188,5 +190,10 @@ def import_mjai(events: list[dict] | str, rules: RuleConfig | None = None) -> Mj
     final = list(game.scores) if game.over else []
     ranking = list(game.ranking) if game.over else []
     return MjaiResult(
-        log=log, bounds=bounds, warnings=warnings, final_scores=final, ranking=ranking
+        log=log,
+        bounds=bounds,
+        warnings=warnings,
+        final_scores=final,
+        ranking=ranking,
+        known=known,
     )

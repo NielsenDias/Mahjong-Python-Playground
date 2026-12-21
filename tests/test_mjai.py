@@ -163,3 +163,10 @@ def test_mjai_agent_without_meta_has_no_info():
     ag.act = lambda obs, mask: (orig(obs, mask), infos.append(ag.last_info))[0]
     play_game([ag, HeuristicAgent(), HeuristicAgent(), HeuristicAgent()], TONPUU, 2)
     assert infos and all(i is None for i in infos)
+
+
+def test_mjai_known_mask_counts_draws():
+    _g, log = play_game([HeuristicAgent() for _ in range(4)], DEFAULT_RULES, 0)
+    res = import_mjai(export_log(log), DEFAULT_RULES)
+    assert len(res.known) == len(res.log.rounds)
+    assert all(all(k[:52]) and k[126] for k in res.known)
