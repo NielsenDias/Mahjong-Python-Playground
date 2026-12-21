@@ -188,6 +188,23 @@ def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
     assert e["available"] is False and "MORTAL_DIR" in e["reason"]
 
 
+def test_mortal_found_next_to_its_weights_without_env(monkeypatch, tmp_path):
+    """ext/weights/x.pth + ext/Mortal/mortal/libriichi.so: no MORTAL_DIR needed (#123)."""
+    pytest.importorskip("torch")
+    (tmp_path / "weights").mkdir()
+    w = tmp_path / "weights" / "mortal3.pth"
+    w.write_bytes(b"x")
+    mortal = tmp_path / "Mortal" / "mortal"
+    mortal.mkdir(parents=True)
+    (mortal / "libriichi.so").write_bytes(b"")
+    monkeypatch.delenv("MORTAL_DIR", raising=False)
+    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], {}) if e["group"] == "Networks"]
+    assert e["available"] is True, e["reason"]
+    from mahjong_playground.mjai_bots import find_mortal_dir
+
+    assert find_mortal_dir(str(w)) == str(mortal)
+
+
 def test_missing_network_file_unavailable():
     (e,) = [e for e in seats.seat_catalog(["ckpt:/nope/best.pt"], {}) if e["group"] == "Networks"]
     assert e["available"] is False and "not found" in e["reason"]

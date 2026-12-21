@@ -65,8 +65,9 @@ def network_status(name: str) -> tuple[bool, str]:
     if importlib.util.find_spec("torch") is None:
         return False, "needs torch (pip install -e '.[train]')"
     if name.startswith("mortal:"):
-        d = os.environ.get("MORTAL_DIR")
-        if not d or not os.path.isdir(d):
+        from ..mjai_bots import find_mortal_dir
+
+        if not find_mortal_dir(_path(name)):
             return False, "set MORTAL_DIR to Mortal's mortal/ directory (see scripts/gui.sh)"
     return True, ""
 
