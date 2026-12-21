@@ -130,9 +130,15 @@
     <section id="log-tools">
       <h2>Game log</h2>
       <div class="row">
+        <label class="sr" for="log-format">Log format</label>
+        <select id="log-format" title="Format for Download log">
+          <option value="playground">Playground JSON</option>
+          <option value="tenhou6">tenhou.net/6 (Mortal, NAGA, clients)</option>
+          <option value="mjai">mjai (.mjson)</option>
+        </select>
         <button id="download">Download log</button>
-        <label class="button" for="load" title="A playground log, or a tenhou.net/6 JSON record (Tenhou, Mahjong Soul, Riichi City exports)">Open log…</label>
-        <input type="file" id="load" accept=".json,application/json" hidden>
+        <label class="button" for="load" title="A playground log, a tenhou.net/6 JSON record (Tenhou, Mahjong Soul, Riichi City exports) or an mjai log">Open log…</label>
+        <input type="file" id="load" accept=".json,.mjson,.jsonl,application/json" hidden>
       </div>
       <div id="replay" hidden>
         <input type="range" id="replay-pos" min="0" value="0" aria-label="Replay position">

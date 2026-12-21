@@ -295,3 +295,9 @@ table.h2h th.col span { display: inline-block; writing-mode: vertical-rl; transf
   #rv-body { grid-template-columns: 1fr; }
   .rv-pick, #rv-detail { position: static; max-height: none; width: auto; }
 }
+.seat-desc { margin: -4px 0 6px 78px; font-size: 13px; }
+.seat-desc[hidden] { display: none; }
+#side .seat-desc summary { font-weight: 500; padding: 2px 0; color: var(--felt-deep); font-size: 13px; }
+.seat-desc div { max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid var(--side-line); border-radius: 6px; padding: 4px 10px; }
+.seat-desc p { margin: 6px 0; }
+#side select optgroup { font-weight: 600; }
