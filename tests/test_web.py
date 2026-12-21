@@ -89,6 +89,8 @@ def test_http_smoke():
     try:
         html = urllib.request.urlopen(base + "/").read().decode()
         assert "Mahjong playground" in html
+        # scripts and styles revalidate, so an open tab picks up a GUI update on reload (#121)
+        assert urllib.request.urlopen(base + "/app.js").headers["Cache-Control"] == "no-cache"
         assert urllib.request.urlopen(base + "/tiles/Man1.svg").status == 200
         v = json.load(urllib.request.urlopen(base + "/api/state"))
         p = v["waiting"][0]

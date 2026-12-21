@@ -613,44 +613,58 @@ function soundCues(prev, v, quietTurn = false) {
 let showHints = localStorage.getItem("mjp.hints") === "1";
 const typeName = (t) => tileName(t * 4 + 1);
 
+const SHANTEN_TEXT = (n) => (n === 0 ? "tenpai" : `${n} away from tenpai`);
+
+function tileRun(tiles) {
+  if (tiles.length > 6) return `${tiles.length} kinds of tile`; // early hands: a count reads better
+  const frag = document.createDocumentFragment();
+  for (const w of tiles) {
+    const span = document.createElement("span");
+    span.className = "wait";
+    span.append(tileEl(w.tile * 4 + 1), `×${w.left}`);
+    frag.append(span);
+  }
+  return frag;
+}
+
 function renderHints(v, me) {
   const box = $("#hints");
   let hints = showHints && v.mode === "play" && v.hints ? v.hints[String(me)] : null;
-  box.hidden = !hints;
+  if (hints) {
+    const legalTypes = new Set((v.legal[String(me)] || []).filter((a) => a.kind === "discard").map((a) => a.tile >> 2));
+    hints = hints.filter((h) => legalTypes.has(h.tile)); // e.g. kuikae or riichi forbid some cuts
+  }
+  box.hidden = !hints || !hints.length;
   box.replaceChildren();
-  if (!hints) return;
-  if (!hints.length) {
-    box.innerHTML = '<p class="hint">No discard makes you tenpai yet.</p>';
-    return;
-  }
-  const legalTypes = new Set((v.legal[String(me)] || []).filter((a) => a.kind === "discard").map((a) => a.tile >> 2));
-  hints = hints.filter((h) => legalTypes.has(h.tile)); // e.g. kuikae or riichi forbid some cuts
-  if (!hints.length) {
-    box.innerHTML = '<p class="hint">No discard makes you tenpai yet.</p>';
-    return;
-  }
-  const byType = new Map(hints.map((h) => [h.tile, h]));
+  if (box.hidden) return;
+  // hints arrive best first: the cuts that keep the lowest shanten get a badge with their count
+  const best = hints[0].shanten;
+  const top = hints.filter((h) => h.shanten === best);
+  const most = top[0].left;
+  const byType = new Map(top.map((h) => [h.tile, h]));
   for (const el of document.querySelectorAll('.layer[data-pos="0"] button.tile.legal')) {
     const h = byType.get(Number(el.dataset.t));
     if (!h) continue;
-    el.classList.add("tenpai-cut");
-    el.appendChild(Object.assign(document.createElement("span"), { className: "tenpai-badge" }));
-    el.title += ` — tenpai: waits on ${h.waits.map((w) => typeName(w.tile)).join(", ")}, ${h.left} left` + (h.furiten ? " (furiten)" : "");
+    el.classList.add("hint-cut");
+    const badge = Object.assign(document.createElement("span"), { className: "hint-badge" + (h.left === most ? " best" : ""), textContent: h.left });
+    el.appendChild(badge);
+    const what = best === 0 ? `tenpai, waits on ${h.waits.map((w) => typeName(w.tile)).join(", ")}` : `${SHANTEN_TEXT(best)}, ${h.waits.length} kinds of tile improve it`;
+    el.title += ` — cut: ${what}, ${h.left} left` + (h.furiten ? " (furiten)" : "");
   }
+  const head = document.createElement("p");
+  head.className = "hint";
+  head.innerHTML = best === 0
+    ? "<b>Tenpai cuts</b>: waits, with copies still unseen"
+    : `<b>Best cuts</b>: ${SHANTEN_TEXT(best)}; tiles that would improve the hand, with copies still unseen`;
   const ul = document.createElement("ul");
-  for (const h of [...hints].sort((a, b) => b.left - a.left)) {
+  for (const h of top.slice(0, 3)) {
     const li = document.createElement("li");
-    li.append("Cut ", tileEl(h.tile * 4 + 1), " → ");
-    for (const w of h.waits) {
-      const span = document.createElement("span");
-      span.className = "wait";
-      span.append(tileEl(w.tile * 4 + 1), `×${w.left}`);
-      li.append(span);
-    }
+    li.append("Cut ", tileEl(h.tile * 4 + 1), " → ", tileRun(h.waits));
     li.insertAdjacentHTML("beforeend", ` <b>${h.left} left</b>` + (h.furiten ? ' <span class="furiten">furiten</span>' : ""));
     ul.appendChild(li);
   }
-  box.append(Object.assign(document.createElement("p"), { className: "hint", textContent: "Tenpai discards (unseen tiles counted from your hand and the table):" }), ul);
+  box.append(head, ul);
+  if (top.length > 3) box.append(Object.assign(document.createElement("p"), { className: "hint", textContent: `${top.length - 3} more ${top.length === 4 ? "cut keeps" : "cuts keep"} the hand ${SHANTEN_TEXT(best)}: see the numbers on your tiles.` }));
 }
 
 // --- skip calls and keyboard (#118) ------------------------------------------------
@@ -671,9 +685,16 @@ function autoPass(v, legal, seat) {
   setTimeout(() => { if (view === v) post("/api/act", { seat, action: pass.action }); }, 0);
 }
 
+// keys belong to the table unless you're typing or choosing from a list; a checkbox or
+// the speed slider you clicked last must not swallow the arrows (#121)
+function typingIn(el) {
+  if (el.tagName === "SELECT" || el.tagName === "TEXTAREA" || el.isContentEditable) return true;
+  return el.tagName === "INPUT" && !["checkbox", "radio", "range", "button", "file"].includes(el.type);
+}
+
 function onKey(e) {
   if (!view || view.mode !== "play" || $("#results-view") && !$("#results-view").hidden) return;
-  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target)) return;
   const tiles = [...document.querySelectorAll('.layer[data-pos="0"] button.tile.legal')];
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
     if (!tiles.length) return;

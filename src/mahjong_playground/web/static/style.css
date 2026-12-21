@@ -376,10 +376,13 @@ table.h2h th.col span { display: inline-block; writing-mode: vertical-rl; transf
 #hints .tile { --w: 18px; }
 #hints .wait { display: inline-flex; align-items: center; gap: 1px; margin-right: 4px; font-variant-numeric: tabular-nums; }
 #hints .furiten { color: var(--vermilion); font-weight: 600; }
-.tile .tenpai-badge {
-  content: ""; position: absolute; left: 50%; bottom: -9%; width: 22%; aspect-ratio: 1; border-radius: 50%;
-  transform: translateX(-50%); background: var(--brass); box-shadow: 0 0 0 2px rgba(0, 0, 0, .25); pointer-events: none;
+.tile .hint-badge {
+  position: absolute; left: 50%; top: -1.35em; transform: translateX(-50%); min-width: 1.6em;
+  padding: 1px 5px; border-radius: 999px; font: 700 12px/1.3 system-ui, sans-serif; text-align: center;
+  background: #f4efe2; color: #2b2118; box-shadow: 0 1px 3px rgba(0, 0, 0, .45); pointer-events: none;
 }
+.tile .hint-badge.best { background: var(--brass); color: #1d1510; }
+#hints .wait + .wait { margin-left: 2px; }
 
 /* flex/grid display rules must not override the hidden attribute */
 [hidden] { display: none !important; }
