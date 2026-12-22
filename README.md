@@ -350,6 +350,41 @@ accuracy overall, on discards, on call decisions and on riichi decisions. Traini
 compute-bound on CPU, at ~5k decisions/s with the default 48-channel net. mjai files
 (`.mjson`, `.jsonl`, `.gz`) work too.
 
+Tenhou's log page does not allow its logs in services that don't require playing on
+Tenhou (or in products that compete with it). So networks trained on Tenhou games
+(`bc_houou.npz`, `train/nets_app/`) stay in the full app: the website leaves them out of
+its copy of the package and shows them greyed out as "app only".
+
+#### Network ladder (small networks for Elo World)
+
+Elo means most when every player has opponents a little stronger and a little weaker, so
+Elo World gets a spread of small networks, all run in numpy (seats `net:NAME`, files in
+`train/nets/`; the ones not trained on Tenhou games play on the website too):
+
+- **Teacher ladder.** A *teacher* (`train/teacher.py`) is a bot that plays a set share
+  of its decisions badly in believable ways: a 2nd–4th best discard by shape, pushing
+  or folding against riichi when it shouldn't, needless calls, odd riichi choices.
+  `mahjong-bc fabricate PROFILE` plays teacher games into a BC dataset; a small network
+  learns each profile. A network that always plays its top move averages its teacher's
+  flaws away, so each network is stored with a sampling **temperature** (seeded, so
+  tournament games stay reproducible): the strength dial of the ladder.
+  `heuristic-clone` (no flaws) is the website's move-review network.
+- **Fading into the Houou network.** Small networks trained on the Houou games
+  (`houou-xs` to `houou-l`, app only).
+- **Style networks.** The Houou dataset has no names, so styles are measured per
+  seat-game on three decision rates: calls taken when allowed, riichi declared when
+  allowed, and pushes against riichi while holding a genbutsu. Twelve groups (the Caller,
+  the Wall, the Gambler, …; `train/styles.py`) fine-tune the Houou network on their
+  seat-games only (datasets carry a per-round `learn` mask of target seats). App only.
+- **Plays like you.** `python -m mahjong_playground.train.styles player DIR` builds a
+  dataset from your own games (tenhou.net/6 `NAME.json` + `NAME.seat.json`); fine-tuning
+  the Houou network on it gives a network that leans toward your habits. Kept local.
+
+`scripts/networks.sh` and `scripts/networks-houou.sh` run the whole pipeline, resumable,
+as `systemd-run --user` units (they survive closing the terminal), logging to
+`logs/networks.log`. Elo World caches games by bot name: a network whose weights or
+temperature change needs a new name.
+
 ### C++ core (optional)
 
 ```bash

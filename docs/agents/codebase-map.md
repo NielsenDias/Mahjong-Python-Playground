@@ -72,8 +72,10 @@ when the core is not installed.
 | `model.py` | `NetConfig`, `PolicyNet` (residual 1-D conv over 34 tile columns, policy + value heads), `save_checkpoint` / `load_checkpoint` (`{"net", "state_dict", "meta"}`) |
 | `ppo.py` | `PPOConfig`, `Rollout`, `train()`; CLI `mahjong-train` (self-play or `--bots N` native heuristics, `--resume`) |
 | `league.py` | league PPO (#127): learner vs PFSP pool of frozen nets + own snapshots, KL anchor to the start checkpoint; CLI `mahjong-league` |
-| `bc.py` | behaviour cloning from mjai logs: `prepare` (replay games → compact `.npz`), `train` (policy = human move, value = return), `evaluate`; CLI `mahjong-bc` |
-| `numpy_net.py`, `bc_houou.npz` | the policy net's forward pass in numpy (no torch needed: website, move review) and the packaged Houou BC weights; `export_npz.py` writes them from a checkpoint; seat `bc-houou` |
+| `bc.py` | behaviour cloning from mjai logs: `prepare` (replay games → compact `.npz`; optional per-round `learn` mask of target seats), `fabricate` (teacher games), `train` (policy = human move, value = return), `evaluate`; CLI `mahjong-bc` |
+| `teacher.py` | network ladder: `TeacherAgent` (a bot with believable `Flaws`), `PROFILES`, `fabricate`, `game_rounds(log)`; `python -m ...teacher export` packages a ladder net |
+| `styles.py` | style groups of Houou seat-games (calls / riichi / push rates), `STYLES`, `subset`, `player_dataset` (one player's own games); CLI `build` / `player` / `export` |
+| `numpy_net.py`, `bc_houou.npz`, `nets/`, `nets_app/` | the policy net's forward pass in numpy (no torch: website, move review); packaged networks are seats `net:NAME` (optional sampling `temperature`, `net_meta` label/desc); `nets_app/` and `bc_houou.npz` are trained on Tenhou games, so app only (the site build strips them; `review_net(web=True)` uses `heuristic-clone`); `export_npz.py` writes them from a checkpoint; seat `bc-houou` |
 | `agent.py` | `PolicyAgent`, `load_agent("PATH[?sample][&rules=defense+riichi+placement]")`: any checkpoint as an `Agent`, optionally wrapped in `RuledAgent` (plus-bot rule overlays); sets `last_info` (value, top-3 policy) |
 
 BC and PPO checkpoints share the format, so `ckpt:runs/bc1/best.pt` works anywhere a
@@ -144,6 +146,7 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `tests/test_rl.py`, `test_train.py`, `test_bc.py` | encoding/leaks/envs, PPO, BC |
 | `tests/test_import.py`, `test_mjai.py` | importers, mjai bridge (fixtures in `tests/data/`) |
 | `tests/test_web.py`, `test_odds.py`, `test_analytics.py` | GUI backend, win odds, stats |
-| `tests/test_review.py`, `test_odds_viewer.py`, `test_numpy_net.py` | move review: labels, viewer-mode playouts, numpy network vs torch |
+| `tests/test_review.py`, `test_odds_viewer.py`, `test_numpy_net.py` | move review: labels, viewer-mode playouts, numpy network vs torch, `net:` seats |
+| `tests/test_teacher.py`, `test_styles.py` | network ladder: teachers, fabricated datasets, style features and groups, learn masks |
 | `bench/` | `bench_random_play.py`, `bench_env.py` (`--native`), `bench_representation.py`, `test_micro.py` |
 | `examples/` | `selfplay_ppo.py` (minimal PPO), `mahjong_lib_examples.py` |

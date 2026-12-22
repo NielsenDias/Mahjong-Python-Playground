@@ -21,7 +21,7 @@ Main pieces:
 | C++ core | `cpp/src/` + `native.py` | line-by-line port: engine, scorer, vector env, native heuristic, Monte Carlo odds |
 | Agents & logs | `agents.py`, `observation.py`, `runner.py`, `log.py` | `Agent.act(obs, mask)`, deterministic replays from seed + actions |
 | RL interface | `encode.py`, `env.py`, `pz.py`, `rewards.py`, `evaluate.py` | 1697-float observations, vector envs, PettingZoo |
-| Training | `train/` | policy net, PPO (`mahjong-train`), league PPO (`mahjong-league`), behaviour cloning (`mahjong-bc`) |
+| Training | `train/` | policy net, PPO (`mahjong-train`), league PPO (`mahjong-league`), behaviour cloning (`mahjong-bc`), network ladder (teachers, styles; `scripts/networks*.sh`) |
 | Elo World | `arena/` | ~100 personality and plus bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
 | Interop | `importers/`, `exporters/`, `mjai.py`, `mjai_bots.py` | tenhou.net/6, Tenhou mjlog (complete walls from the shuffle seed) + mjai import and export, fetch by link/ID, Mortal as a bot |
 | Front ends | `web/` (GUI), `site/` (website), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab, Analyze tab (wall favour of pasted walls and logs), move review (blunder / mistake / brilliant marks); the same GUI on GitHub Pages in Pyodide |
@@ -90,6 +90,10 @@ Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playg
   `(#N)` / `Closes #N`.
 - Issues are organised by milestone (M0–M9; README roadmap). Open work lives in
   M7 Backlog, M8 Training Pipeline, M9 Elo World.
+- **Tenhou data stays out of the website.** Tenhou's log page forbids its logs in services
+  that don't require Tenhou, in competing products, and redistribution. Networks trained
+  on Tenhou games live in `train/nets_app/` (or are `bc_houou.npz`); `site/build.py`
+  strips them. Don't bulk-download Tenhou logs (owner decision 2026-12-22).
 - Tests: rule scenarios on hand-built walls (`testing.py` helpers, `tests/test_rules.py`);
   differential checks against the `mahjong` library; every registered bot is checked to
   play legal deterministic games (`tests/test_bots.py`).
@@ -101,6 +105,8 @@ Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playg
 | `.venv/` | dev venv with torch CPU and the C++ core installed |
 | `data/houou0.npz`, `data/houou/` | prepared Tenhou Houou BC dataset (+ raw parquet shard) |
 | `runs/bc1/` | behaviour-cloning run; `best.pt` = step 38k, 74.2% val accuracy |
+| `data/fab/`, `data/styles/`, `runs/ladder/`, `runs/fade/`, `runs/styles/` | network ladder datasets and checkpoints (packaged results go to `train/nets*/`) |
+| `data/riichicity/`, `data/you.npz`, `runs/you/` | the owner's own Riichi City games and "plays like you" network: private, never commit |
 | `eloworld/full/` | main Elo World results: `games.jsonl` cache, `summary.json`, `report.html` |
 | `eloworld/profiles/` | bot profile PDF + cache |
 | `~/Documents/git/ext/Mortal/` | Mortal source with built `mortal/libriichi.so` (set `MORTAL_DIR` to `.../Mortal/mortal`) |
