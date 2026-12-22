@@ -90,8 +90,8 @@ def test_riichi_flip_declares_when_the_base_stays_quiet():
 def test_game_rounds_replay_to_the_recorded_scores():
     from mahjong_playground.train.bc import Replayer
 
-    g, log = play_game(_teachers(Flaws(shape=0.2), 6), seed=6)
-    walls, meta, fut, rank, lens, acts = game_rounds(g, log)
+    _, log = play_game(_teachers(Flaws(shape=0.2), 6), seed=6)
+    walls, meta, fut, rank, lens, acts = game_rounds(log)
     assert len(walls) == len(meta) == len(lens) and walls.shape[1] == 136
     assert lens.sum() == len(acts) == len(log.actions)
     assert (meta[0, 4:8] == 25000).all()
@@ -127,7 +127,7 @@ def test_profiles_are_named_and_flawed():
     for name, (base, flaws) in PROFILES.items():
         assert name == name.lower() and " " not in name
         make(base)
-        assert 0 < flaws.total() <= 5
+        assert 0 < flaws.total() <= 5 or name == "heuristic-clone"
 
 
 def test_every_profile_has_a_description():

@@ -110,9 +110,10 @@ def _convert(text: str):
 _PARTS = ("walls", "meta", "fut", "rank", "lens", "acts")
 
 
-def write_dataset(results, out: str) -> dict:
+def write_dataset(results, out: str, learn=None) -> dict:
     """Write round arrays (one ``(walls, meta, fut, rank, lens, acts)`` tuple per game)
-    as a training dataset (``.npz``)."""
+    as a training dataset (``.npz``). ``learn``: per game, a per-round array of 4-bit
+    masks of the seats whose decisions are training targets (default: every seat)."""
     parts = {k: [] for k in (*_PARTS, "game")}
     for g, res in enumerate(results):
         for k, v in zip(_PARTS, res, strict=True):
@@ -121,6 +122,8 @@ def write_dataset(results, out: str) -> dict:
     if not parts["game"]:
         raise SystemExit("no usable games")
     data = {k: np.concatenate(v) for k, v in parts.items()}
+    if learn is not None:
+        data["learn"] = np.concatenate([np.asarray(x, np.uint8) for x in learn])
     data["off"] = np.concatenate([[0], np.cumsum(data.pop("lens"))]).astype(np.int64)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     np.savez(out, **data)
@@ -184,10 +187,11 @@ class Replayer:
                      int(meta[2]), int(meta[3]))  # fmt: skip
         ret = self.rd * d["fut"][r] + self.place[d["rank"][r]]
         cap = len(A)
+        learn = int(d["learn"][r]) if "learn" in d else 15  # seats whose moves are targets
         for packed in d["acts"][d["off"][r] : d["off"][r + 1]].tolist():
             p, a = packed >> 7, packed & 127
             mask = st.legal_actions(p)
-            if mask & (mask - 1) and n < cap:
+            if learn >> p & 1 and mask & (mask - 1) and n < cap:
                 st.encode(p, X[n])
                 M[n] = _mask_bits(mask)
                 A[n] = a

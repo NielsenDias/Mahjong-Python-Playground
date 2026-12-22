@@ -59,6 +59,8 @@ PROFILES: dict[str, tuple[str, Flaws]] = {
     "steady": ("baseline", Flaws(shape=0.15, fold=0.3)),
     "rookie": ("heuristic", Flaws(shape=0.30, push=0.4, calls=0.2, riichi=0.3)),
     "beginner": ("heuristic", Flaws(shape=0.50, push=0.6, calls=0.35, riichi=0.4)),
+    # no flaws: the website's move review screens with this one (numpy_net.WEB_REVIEW_NET)
+    "heuristic-clone": ("heuristic", Flaws()),
 }
 
 
@@ -74,6 +76,8 @@ DESCRIPTIONS: dict[str, str] = {
     "steady": "A cautious reference player: pushes early, folds readily, slightly sloppy.",
     "rookie": "A new player: loose shape, pushes into riichi, odd calls and riichi timing.",
     "beginner": "A beginner: weak shape, pushes into everything, calls and riichis at random.",
+    "heuristic-clone": "Learned to play like the heuristic bot (tile efficiency with basic "
+    "defence). The website's move review uses it to pick the moves worth checking.",
 }
 
 
@@ -181,12 +185,10 @@ def teachers(profile: str, seed: int) -> list[TeacherAgent]:
     return [TeacherAgent(make(base, seed * 4 + i), flaws, seed * 4 + i) for i in range(4)]
 
 
-def game_rounds(game, log):
-    """One finished game as ``mahjong-bc prepare`` round arrays:
-    ``(walls, meta, fut, rank, lens, acts)``."""
-    from ..game import Game
-
-    g = Game(log.rules, log.seed, first_wall=log.first_wall)
+def game_rounds(log):
+    """One finished game's log (played or imported) as ``mahjong-bc prepare`` round
+    arrays: ``(walls, meta, fut, rank, lens, acts)``. Replays it to find the rounds."""
+    g = log.new_game()
     walls, meta, starts = [], [], []
 
     def snap(i: int) -> None:
@@ -199,9 +201,11 @@ def game_rounds(game, log):
         p, a = x >> 7, x & 127
         if g.step(p, a, False) is not None and not g.over:
             snap(i + 1)
-    final = np.asarray(game.scores, np.int32)
+    if not g.over:
+        raise ValueError("the log does not finish its game")
+    final = np.asarray(g.scores, np.int32)
     rank = np.zeros(4, np.int8)
-    for k, p in enumerate(game.ranking):
+    for k, p in enumerate(g.ranking):
         rank[p] = k
     meta_a = np.asarray(meta, np.int32)
     fut = final[None, :] - meta_a[:, 4:8]
@@ -215,8 +219,8 @@ def _play(job):
     from ..runner import play_game
 
     profile, seed, rules = job
-    game, log = play_game(teachers(profile, seed), rules, seed)
-    return game_rounds(game, log)
+    _, log = play_game(teachers(profile, seed), rules, seed)
+    return game_rounds(log)
 
 
 def fabricate(profile: str, games: int, out: str, seed: int = 0, workers: int = 4,
@@ -247,8 +251,8 @@ def export(profile: str, ckpt: str, out: str) -> None:
     base, flaws = PROFILES[profile]
     rates = ", ".join(f"{f.name} {getattr(flaws, f.name):.0%}" for f in fields(flaws)
                       if getattr(flaws, f.name))  # fmt: skip
-    desc = (f"{DESCRIPTIONS[profile]}\n\nBehaviour-cloned from games of a teacher bot: "
-            f"{base} with deliberate flaws ({rates}).")  # fmt: skip
+    how = f"{base} with deliberate flaws ({rates})" if rates else f"{base}, without flaws"
+    desc = f"{DESCRIPTIONS[profile]}\n\nBehaviour-cloned from games of a teacher bot: {how}."
     export_npz(ckpt, out, label=f"Network: {profile}", desc=desc)
 
 
