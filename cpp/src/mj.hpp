@@ -179,6 +179,10 @@ class GameState {
   int to_act(int* out) const;  // returns count
   Mask legal_actions(int p);
   void step(int p, int action, bool validate = true);
+  // Monte Carlo from one seat's point of view (odds.cpp, move review): every tile
+  // ``viewer`` cannot see is redealt; riichi hands stay tenpai and not furiten. ``viewer``
+  // 4: nobody's view (every concealed hand redealt).
+  void redraw_hidden(int viewer, SplitMix64& r);
   int dora_indicator(int i) const { return wall[126 + 2 * i]; }
   int ura_indicator(int i) const { return wall[127 + 2 * i]; }
 
@@ -200,6 +204,8 @@ class GameState {
   void declare_riichi(int p);
   void discard(int p, int action);
   void open_window(int kind, int p, int t, bool red);
+  Mask window_mask(int kind, int p, int q, int t, bool red, bool no_calls, bool& complete);
+  int tenpai_draw(int q, const uint8_t* pool, int n, int size, SplitMix64& r, int* pick);
   Mask chi_mask(int q, int t) const;
   void resolve_window();
   void call(int q, int action, int p);

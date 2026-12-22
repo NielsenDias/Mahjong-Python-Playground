@@ -7,6 +7,12 @@
 // estimate knows every hand but not the wall. Without it the real wall is kept and
 // ``eps`` (a chance per own-turn decision to discard a random legal tile) is the only
 // source of variation: "how good is this wall for each seat".
+//
+// With ``viewer`` (0..3; 4 = nobody) the estimate only knows what that seat can see: every
+// other concealed hand and the unseen wall are redealt per playout, riichi hands kept
+// tenpai and not furiten (GameState::redraw_hidden). Each playout then draws from its own
+// stream, seeded by (seed, playout index), so two positions with the same seed are paired
+// playout by playout (move review compares candidate moves this way).
 #include "odds.hpp"
 
 #include <algorithm>
@@ -52,14 +58,20 @@ int choose(GameState& st, int p, SplitMix64& rng, double eps) {
   return heuristic_act(st, p, m);
 }
 
-void run(const Game& start, int n, uint64_t seed, bool reshuffle, double eps, bool full_game,
-         Acc& acc) {
-  SplitMix64 rng(seed);
+void run(const Game& start, int first, int n, uint64_t seed, uint64_t user_seed, bool reshuffle,
+         double eps, bool full_game, int viewer, int ranks_of, uint8_t* ranks, Acc& acc) {
+  SplitMix64 shared(seed);
   int buf[4];
   for (int s = 0; s < n; s++) {
     Game g = start;
+    SplitMix64 own(user_seed * 0x9E3779B97F4A7C15ULL + (uint64_t)(first + s) * 0xD1B54A32D192ED03ULL +
+                   1);
+    SplitMix64& rng = viewer >= 0 ? own : shared;
     g.state.rng = SplitMix64(rng.next());
-    if (reshuffle) reshuffle_unseen(g.state, rng);
+    if (viewer >= 0)
+      g.state.redraw_hidden(viewer, rng);
+    else if (reshuffle)
+      reshuffle_unseen(g.state, rng);
     const size_t h0 = g.history.size();
     int before[4];
     for (int q = 0; q < 4; q++) before[q] = g.scores[q];
@@ -81,6 +93,9 @@ void run(const Game& start, int n, uint64_t seed, bool reshuffle, double eps, bo
     }
     if (full_game) {
       for (int k = 0; k < 4; k++) acc.rank[g.ranking[k]] += k + 1;
+      if (ranks && ranks_of >= 0)
+        for (int k = 0; k < 4; k++)
+          if (g.ranking[k] == ranks_of) ranks[first + s] = (uint8_t)(k + 1);
       acc.first[g.ranking[0]]++;
       for (int q = 0; q < 4; q++) acc.final_score[q] += g.scores[q];
     }
@@ -93,7 +108,7 @@ void run(const Game& start, int n, uint64_t seed, bool reshuffle, double eps, bo
 OddsResult odds(const Rules& rules, const uint8_t* wall, int round_wind, int dealer,
                 const int* scores, int honba, int sticks, const int* actions, int nactions,
                 int n, uint64_t seed, bool reshuffle, double eps, bool full_game,
-                int threads) {
+                int threads, int viewer, int ranks_of, std::vector<uint8_t>* ranks) {
   Game g(rules, 0, wall);
   // Game() dealt the first round as East 1; restart it with the real setup
   g.round_wind = round_wind;
@@ -115,13 +130,21 @@ OddsResult odds(const Rules& rules, const uint8_t* wall, int round_wind, int dea
   std::vector<Acc> accs(threads);
   std::vector<std::thread> pool;
   const int per = n / threads, extra = n % threads;
+  uint8_t* rk = nullptr;
+  if (ranks) {
+    ranks->assign(n, 0);
+    rk = ranks->data();
+  }
+  int first = 0;
   for (int t = 0; t < threads; t++) {
     const int k = per + (t < extra ? 1 : 0);
     const uint64_t sd = seed * 0x9E3779B97F4A7C15ULL + (uint64_t)t * 0xBF58476D1CE4E5B9ULL;
     if (t == threads - 1)
-      run(g, k, sd, reshuffle, eps, full_game, accs[t]);
+      run(g, first, k, sd, seed, reshuffle, eps, full_game, viewer, ranks_of, rk, accs[t]);
     else
-      pool.emplace_back(run, std::cref(g), k, sd, reshuffle, eps, full_game, std::ref(accs[t]));
+      pool.emplace_back(run, std::cref(g), first, k, sd, seed, reshuffle, eps, full_game, viewer,
+                        ranks_of, rk, std::ref(accs[t]));
+    first += k;
   }
   for (auto& th : pool) th.join();
   Acc tot;
