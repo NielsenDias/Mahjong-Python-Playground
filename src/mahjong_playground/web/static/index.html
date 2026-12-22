@@ -9,7 +9,7 @@
 <body>
 <nav id="tabs" aria-label="Views">
   <button type="button" data-view="play" aria-pressed="true">Play</button>
-  <button type="button" data-view="results" aria-pressed="false">Results</button>
+  <button type="button" data-view="results" aria-pressed="false">Elo World</button>
   <button type="button" data-view="analyze" aria-pressed="false">Analyze</button>
 </nav>
 <section id="analyze-view" hidden aria-label="Analyze walls and game logs">
@@ -62,7 +62,14 @@
 </section>
 <section id="results-view" hidden aria-label="Elo World results">
   <header class="rv-head">
-    <h1>Elo World results</h1>
+    <h1>Elo World</h1>
+    <p class="az-lead">Every bot plays every other, from <em>random</em> and joke personalities up to
+      trained networks and Mortal, and the results put them all on one Elo scale. The idea and the
+      name come from suckerpinch's (Tom 7's) chess tournament
+      <a href="https://www.youtube.com/watch?v=DpXy041BIlA" target="_blank" rel="noopener">“30 Weird
+      Chess Algorithms: Elo World”</a> (<a href="http://tom7.org/chess/" target="_blank"
+      rel="noopener">paper and code</a>). Networks marked “app only” are rated here but play only in
+      the downloadable app.</p>
     <p id="rv-status" aria-live="polite"></p>
   </header>
   <div id="rv-body" hidden>

@@ -45,7 +45,10 @@ def test_screen_skips_forced_and_matches_net():
         top = max(d["probs"], key=d["probs"].get)
         assert d["top"] == top
         unmarkable = d["action"] == d["top"] or d["probs"][d["action"]] >= review.ERROR_P
-        assert (d["job"] is None) == unmarkable
+        # a move a rule check marked is not played out
+        assert (d["job"] is None) == (unmarkable or d["rule"] is not None)
+        if d["rule"] is not None:
+            assert d["action"] != d["top"] and d["probs"][d["action"]] < review.VETO_P
         assert d["action"] in d["probs"]
 
 
@@ -159,3 +162,24 @@ def test_website_screening_is_cached(monkeypatch):
     a = review.review_jobs(gl, 0)
     b = review.review_jobs(gl, 0)
     assert len(calls) == 1 and a == b
+
+
+def test_a_careless_player_gets_rule_marks():
+    # seat 0 discards at random: the rule checks mark it often, with a reason, at once
+    from mahjong_playground.agents import RandomAgent
+    from mahjong_playground.config import DEFAULT_RULES
+    from mahjong_playground.runner import play_game
+
+    gl = play_game(
+        [RandomAgent(seed=3), HeuristicAgent(), HeuristicAgent(), HeuristicAgent()],
+        DEFAULT_RULES,
+        5,
+    )[1]
+    got = review.screen(gl, 0, shared())
+    marks = review.rule_marks(got)
+    assert len(marks) >= 10
+    assert all(m["reason"] and m["label"] in ("mistake", "blunder") for m in marks)
+    assert any(m["label"] == "blunder" for m in marks)
+    # the careful heuristic seats get far fewer
+    calm = review.rule_marks(review.screen(gl, 1, shared()))
+    assert len(calm) < len(marks) / 3

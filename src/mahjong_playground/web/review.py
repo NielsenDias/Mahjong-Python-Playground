@@ -13,6 +13,11 @@ Design: ``docs/superpowers/specs/2026-12-22-move-review-design.md``.
    and the network also found the move unlikely (< 20 % for an error, < 10 % for a
    brilliant move): ``blunder``, ``mistake`` or ``brilliant``; everything else stays
    unmarked. Only unexpected moves get a mark.
+4. Before any playout, :mod:`.review_rules` checks discards against textbook rules
+   (a live tile against riichi with a genbutsu in hand, breaking tenpai, throwing most of
+   the acceptance). Such a move is marked at once, with the reason, unless the network
+   rates it well (``VETO_P``); it is not played out. Placement playouts rarely see one
+   discard's cost, so these marks catch the clear errors they miss.
 
 Jobs are plain JSON (the website runs them in its odds workers).
 """
@@ -40,6 +45,7 @@ from ..actions import (
 )
 from ..encode import Encoder
 from ..log import GameLog, pack, rules_to_dict
+from .review_rules import VETO_EFFICIENCY_P, VETO_P, judge_state
 
 MISTAKE = 0.10  # expected places lost
 BLUNDER = 0.25
@@ -103,8 +109,15 @@ def screen(gl: GameLog, seat: int, net, upto: int | None = None, n: int = N_APP)
                 kind = _kind(a)
                 slot = len(st.melds[p]) if kind == "call" else len(st.discards[p])
                 d = {"index": i, "round": len(g.history), "action": a, "kind": kind,
-                     "slot": slot, "probs": probs, "top": top, "job": None}  # fmt: skip
-                if a != top and probs[a] < ERROR_P:  # anything else can get no mark
+                     "slot": slot, "probs": probs, "top": top, "job": None,
+                     "rule": None}  # fmt: skip
+                rule = judge_state(st, p, a, mask) if a != top and probs[a] < VETO_P else None
+                if rule is not None and rule["kind"] == "efficiency" \
+                        and probs[a] >= VETO_EFFICIENCY_P:  # fmt: skip
+                    rule = None
+                if rule is not None:  # a textbook error: marked now, nothing to play out
+                    d["rule"] = rule_mark(d, rule)
+                elif a != top and probs[a] < ERROR_P:  # anything else can get no mark
                     if log_d is None:
                         log_d = gl.to_dict()
                     cands = list(dict.fromkeys([a, *ranked[:2]]))
@@ -115,6 +128,20 @@ def screen(gl: GameLog, seat: int, net, upto: int | None = None, n: int = N_APP)
                 out.append(d)
         g.step(p, a)
     return out
+
+
+def rule_mark(decision: dict, rule: dict) -> dict:
+    """What the GUI shows for a decision a rule check marked (``review_rules``)."""
+    better = rule["better"]
+    return {"index": decision["index"], "round": decision["round"], "kind": decision["kind"],
+            "slot": decision["slot"], "label": rule["label"], "action": decision["action"],
+            "name": action_name(decision["action"]), "better": better,
+            "better_name": action_name(better), "cost": None, "values": {},
+            "reason": rule["reason"]}  # fmt: skip
+
+
+def rule_marks(decisions: list[dict]) -> list[dict]:
+    return [d["rule"] for d in decisions if d.get("rule")]
 
 
 def _job(log_d: dict, gl: GameLog, seat: int, index: int, cands, probs, n: int) -> dict:
@@ -252,9 +279,10 @@ def review_jobs(gl: GameLog, seat: int, upto: int | None = None, n: int = N_WEB)
 
     key = (game_key(gl), seat, len(gl.actions) if upto is None else upto, n)
     if _JOBS_CACHE[0] != key:
-        jobs = [d["job"] for d in screen(gl, seat, shared(), upto, n) if d["job"]]
+        decisions = screen(gl, seat, shared(), upto, n)
+        jobs = [d["job"] for d in decisions if d["job"]]
         _JOBS_CACHE[:] = [key, {"key": key[0], "seat": seat, "total": len(jobs),
-                                "jobs": jobs, "marks": []}]  # fmt: skip
+                                "jobs": jobs, "marks": rule_marks(decisions)}]  # fmt: skip
     return _JOBS_CACHE[1]
 
 
@@ -283,7 +311,8 @@ class Reviewer:
 
     def request(self, gl: GameLog, seat: int, upto: int | None = None) -> dict:
         key = game_key(gl)
-        jobs = [d["job"] for d in self._screen(gl, seat, upto) if d["job"]]
+        decisions = self._screen(gl, seat, upto)
+        jobs = [d["job"] for d in decisions if d["job"]]
         with self.lock:
             if self.current != (key, seat):
                 self.queue = []
@@ -294,6 +323,7 @@ class Reviewer:
             self.queue += [j for j in jobs if j["id"] not in self.results and j["id"] not in queued]
             done = sum(j["id"] in self.results for j in jobs)
             marks = [self.results[j["id"]] for j in jobs if self.results.get(j["id"])]
+            marks = sorted(marks + rule_marks(decisions), key=lambda m: m["index"])
             busy = bool(self.queue) or (self.running is not None
                                         and self.running["key"] == key)  # fmt: skip
             if self.queue and self._thread is None:
@@ -337,5 +367,5 @@ class Reviewer:
         return True
 
 
-__all__ = ["KYUUSHU", "game_key", "label_from", "make_job", "mark", "review_job", "screen",
-           "rules_to_dict"]  # fmt: skip
+__all__ = ["KYUUSHU", "game_key", "label_from", "make_job", "mark", "review_job", "rule_mark",
+           "rule_marks", "screen", "rules_to_dict"]  # fmt: skip

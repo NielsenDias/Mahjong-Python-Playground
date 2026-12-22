@@ -70,7 +70,8 @@ def network_description(name: str) -> str:
 def network_status(name: str) -> tuple[bool, str]:
     """(can it load here, why not)."""
     if sys.platform == "emscripten":  # the website (#129): networks need the app
-        return False, "only in the downloadable app"
+        return False, ("needs the full app (download it from GitHub); the website can't run "
+                       "this network")  # fmt: skip
     if not os.path.isfile(_path(name)):
         return False, f"file not found: {_path(name)}"
     if importlib.util.find_spec("torch") is None:
@@ -108,16 +109,18 @@ def seat_catalog(extra: list[str], ratings: dict[str, int]) -> list[dict]:
                 "available": True, "reason": ""})  # fmt: skip
     seen = set()
     for name in [*extra, *ratings]:
-        if not is_network(name) or name in seen:
-            continue
+        if not is_network(name) or name in seen or name == BC_HOUOU_SOURCE:
+            continue  # (the Houou network is listed once, as the numpy seat above)
         seen.add(name)
         ok, why = network_status(name)
         desc = "Mortal (deep Q-network)" if name.startswith("mortal:") else "Trained network"
         out.append({"name": name, "label": network_label(name), "tier": None,
                     "group": "Networks", "desc": desc, "long": network_description(name),
                     "available": ok, "reason": why})  # fmt: skip
+    web = sys.platform == "emscripten"
     for e in out:
         e["elo"] = ratings.get(BC_HOUOU_SOURCE if e["name"] == BC_HOUOU else e["name"])
+        e["note"] = "" if e["available"] else ("app only" if web else "unavailable")
         e["band"] = skill_band(e["elo"])
     out.sort(key=lambda e: (e["elo"] is None, -(e["elo"] or 0), e["name"]))
     return out

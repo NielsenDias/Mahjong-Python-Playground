@@ -115,7 +115,22 @@ def test_browser_fetch_has_a_timeout(monkeypatch):
 
 def test_browser_network_seats_say_app(monkeypatch):
     monkeypatch.setattr(seats.sys, "platform", "emscripten")
-    assert seats.network_status("ckpt:runs/bc1/best.pt") == (False, "only in the downloadable app")
+    ok, why = seats.network_status("ckpt:runs/ppo/last.pt")
+    assert not ok and "full app" in why
+
+
+def test_browser_lists_rated_networks_greyed_out(monkeypatch):
+    # the Elo World snapshot rates networks the website can't run: they are listed, not
+    # playable, and say why; the Houou network plays in numpy and carries its rating
+    monkeypatch.setattr(seats.sys, "platform", "emscripten")
+    mortal = "mortal:/w/mortal_582500.pth"
+    ratings = {mortal: 1840, seats.BC_HOUOU_SOURCE: 1780, "random": 1050}
+    cat = {e["name"]: e for e in seats.seat_catalog([], ratings)}
+    assert cat[mortal]["available"] is False and cat[mortal]["note"] == "app only"
+    assert "full app" in cat[mortal]["reason"]
+    assert seats.BC_HOUOU_SOURCE not in cat  # shown once, as the playable numpy seat
+    assert cat[seats.BC_HOUOU]["available"] and cat[seats.BC_HOUOU]["elo"] == 1780
+    assert cat["random"]["note"] == ""
 
 
 def test_committed_snapshot_is_current_rules():

@@ -142,8 +142,8 @@ moves get a mark:
 
 | Mark | Meaning |
 |---|---|
-| `??` blunder | costs more than 0.25 places of expected final placement |
-| `?` mistake | costs 0.10–0.25 places |
+| `??` blunder | costs more than 0.25 places of expected final placement, or a textbook error (below) |
+| `?` mistake | costs 0.10–0.25 places, or a smaller textbook error |
 | `!!` brilliant | beats the move a strong player would usually make, which the network rated under 10 % |
 
 Ordinary moves stay unmarked. The review panel lists the marked moves (click one to jump
@@ -159,6 +159,20 @@ same redeals. A mark needs the difference to be clear of the noise (two standard
 So a move is judged on what you could know, never on the luck that followed. Moves the
 network itself rates 20 % or more are never called mistakes: the playout bots are weaker
 than strong players and may not follow up a good plan (a pon for all triplets, say).
+
+Playouts rarely see what one discard costs, so discards are also checked against
+textbook rules, marked at once with the reason:
+
+- **Against a riichi:** a live tile (not genbutsu, not suji) while a genbutsu was in hand
+  is a blunder from two or more away from tenpai, a mistake from one away. Tenpai hands
+  may push.
+- **Efficiency** (closed hands): breaking tenpai when a discard kept it is a blunder;
+  going back in shanten is a mistake; keeping 60 % or less of the best discard's
+  acceptance (8+ tiles fewer) is a mistake, a third or less (16+ fewer) a blunder.
+
+The network can overrule these when it rates the move well (20 % for danger, 10 % for
+efficiency), so deliberate value plays stay unmarked. On Tenhou Houou games this gives
+about 1.6 marks per player per game; a random discarder gets about 26.
 
 A full hanchan takes about a minute per seat in the app and on the website.
 

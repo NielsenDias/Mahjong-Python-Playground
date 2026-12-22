@@ -649,6 +649,7 @@ function applyMarks() {
 
 function markText(m) {
   let t = `${MARK_NAME[m.label]}: ${prettyMove(m.name)}`;
+  if (m.reason) return `${t} (${m.reason})`;
   if (m.label === "brilliant") t += ` (gains ${m.cost.toFixed(2)} places on the network's choice)`;
   else t += ` (−${m.cost.toFixed(2)} places)`;
   if (m.better_name) t += `; better ${prettyMove(m.better_name)}`;
@@ -656,7 +657,7 @@ function markText(m) {
 }
 
 function changeLine(m) {
-  if (m.better === null || m.better === undefined) return "";
+  if (m.reason || m.better === null || m.better === undefined) return "";
   const a = m.values[m.action] || {}, b = m.values[m.better] || {};
   const parts = [`expected place ${a.rank.toFixed(2)} → ${b.rank.toFixed(2)}`];
   if (a.win !== null && b.win !== null && a.win !== undefined) parts.push(`win ${pct(a.win)} → ${pct(b.win)}`);
@@ -897,7 +898,9 @@ function seatOptions(sel, current) {
     const og = document.createElement("optgroup");
     og.label = g;
     for (const b of list) {
-      const o = new Option(b.elo != null ? `${b.label} · ${b.elo}` : b.label, b.name);
+      let text = b.elo != null ? `${b.label} · ${b.elo}` : b.label;
+      if (b.note) text += ` (${b.note})`;
+      const o = new Option(text, b.name);
       o.title = b.available ? b.desc : b.reason;
       o.disabled = !b.available;
       og.appendChild(o);
