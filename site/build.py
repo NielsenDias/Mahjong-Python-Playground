@@ -32,6 +32,29 @@ def _tables_name() -> str:
     return f"tables_v{version}.pkl"
 
 
+#: left out of the website's copy of the package: networks trained on Tenhou games (Tenhou's
+#: terms don't allow its logs in services that don't need Tenhou; the full app keeps them)
+APP_ONLY = ("mahjong_playground/train/bc_houou.npz", "mahjong_playground/train/nets_app/")
+
+
+def _strip_wheel(src: Path, dst: Path) -> None:
+    """Copy a wheel without the ``APP_ONLY`` files (and their RECORD lines)."""
+    import zipfile
+
+    def dropped(name: str) -> bool:
+        return name.startswith(APP_ONLY)
+
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            if dropped(info.filename):
+                continue
+            data = zin.read(info)
+            if info.filename.endswith(".dist-info/RECORD"):
+                lines = data.decode().splitlines(keepends=True)
+                data = "".join(x for x in lines if not dropped(x.split(",", 1)[0])).encode()
+            zout.writestr(info, data)
+
+
 def build(out: Path, core_wheel: Path, pkg_wheel: Path, mahjong_wheel: Path,
           tables: Path) -> None:  # fmt: skip
     out = Path(out)
@@ -39,9 +62,11 @@ def build(out: Path, core_wheel: Path, pkg_wheel: Path, mahjong_wheel: Path,
         shutil.rmtree(out)
     shutil.copytree(STATIC, out)
     wheels = []
-    for w in (mahjong_wheel, core_wheel, pkg_wheel):  # dependencies first
+    for w in (mahjong_wheel, core_wheel):  # dependencies first
         shutil.copy2(w, out / Path(w).name)
         wheels.append(Path(w).name)
+    _strip_wheel(Path(pkg_wheel), out / Path(pkg_wheel).name)
+    wheels.append(Path(pkg_wheel).name)
     with open(tables, "rb") as src, gzip.open(out / "tables.pkl.gz", "wb", compresslevel=9) as dst:
         shutil.copyfileobj(src, dst)
     shutil.copy2(ROOT / "site" / "data" / "eloworld.json", out / "eloworld.json")

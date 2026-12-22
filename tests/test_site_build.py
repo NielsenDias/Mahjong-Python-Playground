@@ -22,6 +22,10 @@ def test_build_layout(tmp_path):
         p = tmp_path / name
         p.write_bytes(b"x")
         wheels[name] = p
+    import zipfile
+
+    with zipfile.ZipFile(wheels["mahjong_playground-0.1.0-py3-none-any.whl"], "w") as z:
+        z.writestr("mahjong_playground/__init__.py", "")
     out = tmp_path / "_site"
     names = list(wheels)
     b.build(out, core_wheel=wheels[names[0]], pkg_wheel=wheels[names[1]],
@@ -38,3 +42,32 @@ def test_build_layout(tmp_path):
         assert (out / f).exists(), f
     for n in names[:3]:
         assert n in html  # listed in the config
+
+
+def test_website_wheel_leaves_out_tenhou_trained_networks(tmp_path):
+    import zipfile
+
+    b = _build_module()
+    keep = ["mahjong_playground/__init__.py", "mahjong_playground/train/nets/shape-mid.npz",
+            "mahjong_playground/train/numpy_net.py"]  # fmt: skip
+    drop = ["mahjong_playground/train/bc_houou.npz",
+            "mahjong_playground/train/nets_app/style-caller.npz"]  # fmt: skip
+    record = "mahjong_playground-0.1.0.dist-info/RECORD"
+    src = tmp_path / "mahjong_playground-0.1.0-py3-none-any.whl"
+    with zipfile.ZipFile(src, "w") as z:
+        for n in keep + drop:
+            z.writestr(n, "x")
+        z.writestr(record, "".join(f"{n},sha256=abc,1\n" for n in keep + drop) + f"{record},,\n")
+    files = {}
+    for name in ("core-0.1.0-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+                 "mahjong-2.3.0-py3-none-any.whl", "tables_v3.pkl"):  # fmt: skip
+        files[name] = tmp_path / name
+        files[name].write_bytes(b"x")
+    out = tmp_path / "_site"
+    b.build(out, core_wheel=files[list(files)[0]], pkg_wheel=src,
+            mahjong_wheel=files[list(files)[1]], tables=files[list(files)[2]])  # fmt: skip
+    with zipfile.ZipFile(out / src.name) as z:
+        names = set(z.namelist())
+        rec = z.read(record).decode()
+    assert set(keep) <= names and not set(drop) & names
+    assert all(n not in rec for n in drop) and keep[1] in rec

@@ -28,6 +28,7 @@ import hashlib
 import json
 import math
 import os
+import sys
 import threading
 import time
 from array import array
@@ -275,11 +276,11 @@ def review_jobs(gl: GameLog, seat: int, upto: int | None = None, n: int = N_WEB)
     """The website's half: the jobs only; its odds workers run them (``review_task``).
     The last answer is kept: the page asks every 1.5 s and screening a whole game takes
     the game worker ~0.25 s."""
-    from ..train.numpy_net import shared
+    from ..train.numpy_net import review_net
 
     key = (game_key(gl), seat, len(gl.actions) if upto is None else upto, n)
     if _JOBS_CACHE[0] != key:
-        decisions = screen(gl, seat, shared(), upto, n)
+        decisions = screen(gl, seat, review_net(web=sys.platform == "emscripten"), upto, n)
         jobs = [d["job"] for d in decisions if d["job"]]
         _JOBS_CACHE[:] = [key, {"key": key[0], "seat": seat, "total": len(jobs),
                                 "jobs": jobs, "marks": rule_marks(decisions)}]  # fmt: skip

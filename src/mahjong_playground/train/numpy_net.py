@@ -19,6 +19,10 @@ from ..encode import NUM_PLANES, ORACLE_PLANES, Encoder
 
 BC_HOUOU = Path(__file__).with_name("bc_houou.npz")
 NETS_DIR = Path(__file__).with_name("nets")  # packaged small networks: seats ``net:NAME``
+#: networks trained on Tenhou games: the full app only. Tenhou's terms do not allow its logs
+#: in services that don't need Tenhou, so the website leaves these (and BC_HOUOU) out.
+APP_NETS_DIR = Path(__file__).with_name("nets_app")
+WEB_REVIEW_NET = "heuristic-clone"  # the website's review screener (learned from a bot)
 NEG = -1e9
 
 
@@ -39,19 +43,22 @@ def _relu(x: np.ndarray) -> np.ndarray:
 
 
 class NumpyPolicy:
-    def __init__(self, weights: dict[str, np.ndarray], planes: int, blocks: int) -> None:
+    def __init__(self, weights: dict[str, np.ndarray], planes: int, blocks: int,
+                 source: Path | None = None) -> None:  # fmt: skip
         self.w = weights
         self.planes = planes
         self.blocks = blocks
+        self.source = source
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> NumpyPolicy:
         """The network in ``path`` (default: the packaged Houou behaviour-cloning net)."""
-        with np.load(path or BC_HOUOU) as z:
+        path = Path(path or BC_HOUOU)
+        with np.load(path) as z:
             w = {k: z[k].astype(np.float32) for k in z.files if not k.startswith("cfg_")}
             oracle = bool(z["cfg_oracle"])
             blocks = int(z["cfg_blocks"])
-        return cls(w, NUM_PLANES + (ORACLE_PLANES if oracle else 0), blocks)
+        return cls(w, NUM_PLANES + (ORACLE_PLANES if oracle else 0), blocks, path)
 
     def forward(self, x: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """``(logits (B, 81), value (B,))`` for observations ``x`` (B, obs) and legal
@@ -118,16 +125,23 @@ class NumpyPolicyAgent(Agent):
 
 
 def net_path(name: str) -> Path:
-    """``net:NAME`` -> the packaged ``nets/NAME.npz``; a name with a slash or ending in
-    ``.npz`` is a file path."""
+    """``net:NAME`` -> the packaged ``nets/NAME.npz`` (or ``nets_app/NAME.npz``); a name
+    with a slash or ending in ``.npz`` is a file path."""
     if name.endswith(".npz") or "/" in name:
         return Path(name)
-    return NETS_DIR / f"{name}.npz"
+    app = Path(APP_NETS_DIR) / f"{name}.npz"
+    return app if app.is_file() else Path(NETS_DIR) / f"{name}.npz"
+
+
+def is_app_only(name: str) -> bool:
+    """Trained on Tenhou games (kept off the website)."""
+    return net_path(name).resolve().parent == Path(APP_NETS_DIR).resolve()
 
 
 def packaged_nets() -> list[str]:
-    """Seat names (``net:NAME``) of the packaged small networks."""
-    return [f"net:{p.stem}" for p in sorted(Path(NETS_DIR).glob("*.npz"))]
+    """Seat names (``net:NAME``) of the packaged networks."""
+    paths = [*Path(NETS_DIR).glob("*.npz"), *Path(APP_NETS_DIR).glob("*.npz")]
+    return [f"net:{p.stem}" for p in sorted(paths, key=lambda p: p.stem)]
 
 
 def net_meta(name: str) -> dict:
@@ -137,6 +151,17 @@ def net_meta(name: str) -> dict:
 
 
 _LOADED: dict[str, NumpyPolicy] = {}
+
+
+def review_net(web: bool) -> NumpyPolicy:
+    """The move review's screener: the Houou network in the app; on the website one
+    learned from a bot (``WEB_REVIEW_NET``), as Houou-trained networks stay in the app."""
+    if not web:
+        return shared()
+    path = str(Path(NETS_DIR) / f"{WEB_REVIEW_NET}.npz")
+    if path not in _LOADED:
+        _LOADED[path] = NumpyPolicy.load(path)
+    return _LOADED[path]
 
 
 def net_agent(name: str) -> NumpyPolicyAgent:
