@@ -37,7 +37,7 @@ wait_for_memory() {
 WATCH=$!
 trap 'kill $WATCH 2>/dev/null' EXIT
 
-# profile channels blocks hidden steps
+# profile channels blocks hidden steps temperature
 ladder() {
   local p=$1 out=runs/ladder/$1
   if [ -f "$NETS/$p.npz" ]; then echo "== $p: packaged already"; return 0; fi
@@ -54,20 +54,24 @@ ladder() {
       --hidden "$4" --workers 2 --threads 4 --buffer 16384 --eval-every 1000 &&
       touch "$out/done" || return 1
   fi
-  python -m mahjong_playground.train.teacher export "$p" "$out/best.pt" "$NETS/$p.npz"
+  python -m mahjong_playground.train.teacher export "$p" "$out/best.pt" "$NETS/$p.tmp.npz" &&
+    python -c "from mahjong_playground.train.numpy_net import set_temperature as s; s('$NETS/$p.tmp.npz', $6)" &&
+    mv "$NETS/$p.tmp.npz" "$NETS/$p.npz"
 }
 
 echo "== network ladder start $(date)"
-ladder shape-light 32 2 128 12000
-ladder steady      24 2 96  10000
-ladder chicken     24 2 96  10000
-ladder dama-lover  24 2 96  10000
-ladder pusher      24 2 96  10000
-ladder shape-mid   24 2 96  10000
-ladder call-happy  16 1 64  8000
-ladder shape-heavy 16 1 64  8000
-ladder rookie      16 1 64  8000
-ladder beginner    16 1 64  6000
+# Temperatures spread the ladder (average place against three heuristic bots, 240 games,
+# 2026-12-22; 2.5 = the heuristic's level): top move always (0) to sampled (1).
+ladder steady      24 2 96  10000 0     # 2.51
+ladder pusher      24 2 96  10000 0     # 2.55
+ladder dama-lover  24 2 96  10000 0     # 2.64
+ladder shape-light 32 2 128 12000 0.5   # 2.68
+ladder chicken     24 2 96  10000 0.5   # 2.78
+ladder rookie      16 1 64  8000  0     # 2.89
+ladder shape-mid   24 2 96  10000 0.75  # 2.85
+ladder call-happy  16 1 64  8000  0.5   # 3.11
+ladder shape-heavy 16 1 64  8000  1     # 3.30
+ladder beginner    16 1 64  6000  1     # 3.51
 
 if [ "${SKIP_PLACEMENT:-0}" != 1 ]; then
   echo "== placement in Elo World $(date)"
