@@ -1,15 +1,17 @@
 """Wall strings (Mahjong Soul ``paishan``) to the engine's wall layout (#132).
 
 A Mahjong Soul game record carries each round's full wall as a 272-character string,
-two characters per tile (``1m``..``9m``, ``0m`` red five, ``1z``..``7z``). Its order is
-read here as a physical wall, **not yet checked against a real record**
-(``MAJSOUL_VERIFIED``):
+two characters per tile (``1m``..``9m``, ``0m`` red five, ``1z``..``7z``). Its order was
+checked against a real record (``tests/test_majsoul.py``: the deal, every draw, a kan's
+replacement tile and dora, ura dora, and the round's hash):
 
 - ``[0:52]``: the deal, 4-4-4 then 1 each, starting with the dealer;
-- ``[52:122]``: the live wall in draw order;
-- ``[122:136]``: the dead wall as 7 stacks (top, bottom) from the far end, so the kan
-  replacement tiles are the last four (``dead[12], dead[13], dead[10], dead[11]``) and
-  dora indicator *i* is ``dead[8 - 2i]`` with its ura below it at ``dead[9 - 2i]``.
+- ``[52:122]``: the live wall in draw order (the dealer's 14th tile first);
+- ``[122:136]``: the dead wall. Dora indicator *i* is ``dead[9 - 2i]`` (paishan 131, 129,
+  ...) with its ura just before it at ``dead[8 - 2i]``; kan replacement tiles come from
+  the end, ``dead[13]`` first. The record seen had one kan; the next three replacements
+  (``dead[12], dead[11], dead[10]``) follow the same stacks, as other Mahjong Soul tools
+  read them.
 
 The engine layout is in ``docs/architecture.md`` ("Wall layout"): seat *p* is dealt
 ``wall[13p : 13p + 13]``, the live wall starts at 52, rinshan 122-125, dora indicators
@@ -23,9 +25,9 @@ import re
 from ..engine import DORA_INDICATORS, LIVE_START, RINSHAN, URA_INDICATORS
 from ..tiles import RED_FIVE_IDS, parse_tiles
 
-MAJSOUL_VERIFIED = False
+MAJSOUL_VERIFIED = True
 ORDERS = ("majsoul", "engine")
-_RINSHAN_DEAD = (12, 13, 10, 11)
+_RINSHAN_DEAD = (13, 12, 11, 10)
 
 
 def _majsoul_to_engine(dealer: int) -> list[int]:
@@ -43,8 +45,8 @@ def _majsoul_to_engine(dealer: int) -> list[int]:
     for i, d in enumerate(_RINSHAN_DEAD):
         out[122 + d] = RINSHAN[i]
     for i in range(5):
-        out[122 + 8 - 2 * i] = DORA_INDICATORS[i]
-        out[122 + 9 - 2 * i] = URA_INDICATORS[i]
+        out[122 + 9 - 2 * i] = DORA_INDICATORS[i]
+        out[122 + 8 - 2 * i] = URA_INDICATORS[i]
     return out
 
 

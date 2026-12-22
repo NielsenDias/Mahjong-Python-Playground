@@ -101,9 +101,8 @@ a custom first hand, and download or replay game logs.
   the other positions are filled in at random 32 times. **Replay** opens a round in the
   Play tab. Across the pasted games each player gets a **fair deal** test: are their
   starting hands better or worse than fair shuffles give (an exact tail probability)?
-  Give two players the same name to merge accounts. The Mahjong Soul wall order is read as
-  a physical wall and is **not yet checked against a real record**; the tab shows the
-  decoded starting hands so you can compare them with the game.
+  Give two players the same name to merge accounts. The Mahjong Soul wall order was
+  checked against a real record (deal, draws, kan replacement and dora, ura, hashes).
 - **Logs.** Download the game as a playground log, tenhou.net/6 JSON (opens in the
   tenhou.net/6 viewer) or mjai events; **Open log…** reads all three.
 - **Sounds.** Discards, calls, riichi, wins and "your turn" have short sound effects,
@@ -212,7 +211,10 @@ link…** in the Play tab:
   fetched, and the new web client hides its internals from bookmarklets. Install the
   userscript `web/static/majsoul-capture.user.js` (Analyze tab → "Mahjong Soul games") in
   Violentmonkey or Tampermonkey; when you open a replay it saves the game record from your
-  own tab. Reading those files is coming next (the Analyze tab says so for now).
+  own tab. Drop the saved `majsoul-….json` into the Analyze tab, open it as a replay, or
+  convert it with `python -m mahjong_playground.importers`. These records carry every
+  round's whole wall (checked against the round's hash), so the games get full-wall
+  favour like Tenhou's.
 
 Only the game ID is sent, to the game's own site or to CityLogs.
 
