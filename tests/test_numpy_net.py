@@ -76,12 +76,13 @@ def test_bc_seat_in_catalog():
     assert e["group"] == "Networks" and e["available"]
 
 
-def _labelled_copy(path, label, desc):
+def _labelled_copy(path, label, desc, **cfg):
     from mahjong_playground.train.numpy_net import BC_HOUOU
 
     with np.load(BC_HOUOU) as z:
         arrays = {k: z[k] for k in z.files}
-    np.savez_compressed(path, **arrays, cfg_label=label, cfg_desc=desc)
+    np.savez_compressed(path, **arrays, cfg_label=label, cfg_desc=desc,
+                        **{f"cfg_{k}": v for k, v in cfg.items()})  # fmt: skip
 
 
 def test_net_seat_plays_from_an_npz_file():
@@ -154,3 +155,23 @@ def test_website_review_uses_a_network_not_trained_on_tenhou(tmp_path, monkeypat
     monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
     assert numpy_net.review_net(web=True).source == tmp_path / "heuristic-clone.npz"
     assert numpy_net.review_net(web=False).source == numpy_net.BC_HOUOU
+
+
+def _moves(name, seed):
+    from mahjong_playground.arena.registry import make
+
+    agent = make(name, seed)
+    table = Table([agent, RandomAgent(seed=1), RandomAgent(seed=2), RandomAgent(seed=3)], seed=7)
+    table.play()
+    return table.log.actions
+
+
+def test_a_net_with_a_temperature_samples_its_moves_reproducibly(tmp_path, monkeypatch):
+    from mahjong_playground.train import numpy_net
+
+    _labelled_copy(tmp_path / "hot.npz", "hot", "", temperature=1.0)
+    _labelled_copy(tmp_path / "cold.npz", "cold", "")
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
+    assert _moves("net:hot", 1) == _moves("net:hot", 1)
+    assert _moves("net:hot", 1) != _moves("net:hot", 2)
+    assert _moves("net:cold", 1) == _moves("net:cold", 2)  # greedy: the seed doesn't matter

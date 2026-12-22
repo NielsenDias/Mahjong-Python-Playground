@@ -45,7 +45,7 @@ def make(name: str, seed: int = 0) -> Agent:
     if name.startswith("net:"):
         from ..train.numpy_net import net_agent
 
-        return net_agent(name[4:])
+        return net_agent(name[4:], seed)
     if name.startswith("mortal:"):
         from ..mjai_bots import mortal_agent
 

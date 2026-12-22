@@ -44,11 +44,12 @@ def _relu(x: np.ndarray) -> np.ndarray:
 
 class NumpyPolicy:
     def __init__(self, weights: dict[str, np.ndarray], planes: int, blocks: int,
-                 source: Path | None = None) -> None:  # fmt: skip
+                 source: Path | None = None, temperature: float = 0.0) -> None:  # fmt: skip
         self.w = weights
         self.planes = planes
         self.blocks = blocks
         self.source = source
+        self.temperature = temperature  # seats sample at this temperature (0: top move)
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> NumpyPolicy:
@@ -58,7 +59,8 @@ class NumpyPolicy:
             w = {k: z[k].astype(np.float32) for k in z.files if not k.startswith("cfg_")}
             oracle = bool(z["cfg_oracle"])
             blocks = int(z["cfg_blocks"])
-        return cls(w, NUM_PLANES + (ORACLE_PLANES if oracle else 0), blocks, path)
+            temp = float(z["cfg_temperature"]) if "cfg_temperature" in z.files else 0.0
+        return cls(w, NUM_PLANES + (ORACLE_PLANES if oracle else 0), blocks, path, temp)
 
     def forward(self, x: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """``(logits (B, 81), value (B,))`` for observations ``x`` (B, obs) and legal
@@ -98,13 +100,14 @@ def shared() -> NumpyPolicy:
 
 
 class NumpyPolicyAgent(Agent):
-    """A seat played by the numpy network: its most likely legal move."""
+    """A seat played by the numpy network: its most likely legal move, or (a network
+    stored with a ``temperature``) a move drawn from its probabilities, seeded."""
 
     name = "bc-houou"
 
-    def __init__(self, net: NumpyPolicy | None = None, greedy: bool = True) -> None:
+    def __init__(self, net: NumpyPolicy | None = None, seed: int = 0) -> None:
         self.net = net or shared()
-        self.greedy = greedy
+        self.rng = np.random.default_rng(seed)
         self.enc = Encoder(oracle=False)
         self.buf = np.zeros(self.enc.size, np.float32)
         self.last_info = None
@@ -121,7 +124,11 @@ class NumpyPolicyAgent(Agent):
         top = np.argsort(-p)[:3]
         self.last_info = {"value": round(float(v[0]), 3),
                           "policy": [[int(i), round(float(p[i]), 3)] for i in top]}  # fmt: skip
-        return int(np.argmax(p))
+        t = self.net.temperature
+        if t <= 0:
+            return int(np.argmax(p))
+        q = np.where(m[0], np.exp((z - z.max()) / t), 0.0)
+        return int(self.rng.choice(NUM_ACTIONS, p=q / q.sum()))
 
 
 def net_path(name: str) -> Path:
@@ -164,11 +171,20 @@ def review_net(web: bool) -> NumpyPolicy:
     return _LOADED[path]
 
 
-def net_agent(name: str) -> NumpyPolicyAgent:
+def set_temperature(path: str | Path, t: float) -> None:
+    """Store the sampling temperature of a network file (0: always the top move)."""
+    with np.load(path) as z:
+        arrays = {k: z[k] for k in z.files}
+    arrays["cfg_temperature"] = np.float32(t)
+    np.savez_compressed(path, **arrays)
+    _LOADED.pop(str(path), None)
+
+
+def net_agent(name: str, seed: int = 0) -> NumpyPolicyAgent:
     """A seat played by the numpy network ``name`` (see :func:`net_path`)."""
     path = str(net_path(name))
     if path not in _LOADED:
         _LOADED[path] = NumpyPolicy.load(path)
-    agent = NumpyPolicyAgent(_LOADED[path])
+    agent = NumpyPolicyAgent(_LOADED[path], seed)
     agent.name = f"net:{name}"
     return agent
