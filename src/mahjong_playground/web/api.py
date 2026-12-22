@@ -69,6 +69,22 @@ def _get(s, store, path: str, query: dict, extra_bots) -> tuple[int, object]:
         key = [pos["round_wind"], pos["dealer"], pos["honba"], len(pos["actions"]),
                hash(tuple(pos["wall"]))]  # fmt: skip
         return 200, {"available": True, "key": key, "pos": pos}
+    if path in ("/api/review", "/api/review_jobs"):  # move review
+        from .review import review_jobs
+
+        with s.lock:
+            gl, upto, seat = s.review_target()
+        q = (query.get("seat") or [""])[0]
+        if q:
+            try:
+                seat = int(q)
+            except ValueError:
+                seat = -1
+            if not 0 <= seat < 4:
+                return HTTPStatus.BAD_REQUEST, {"error": "seat must be 0-3"}
+        if path == "/api/review":
+            return 200, s.reviewer.request(gl, seat, upto)
+        return 200, review_jobs(gl, seat, upto)
     if path == "/api/bots":
         return 200, bots_view(store, extra_bots)
     if path == "/api/eloworld":

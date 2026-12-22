@@ -229,6 +229,9 @@ class Session:
         self.replay: dict | None = None
         self.round_start = 0  # index in the log where the current round began
         self._odds_cache: dict = {}
+        from .review import Reviewer
+
+        self.reviewer = Reviewer()
         self.new({})
 
     def new(self, cfg: dict) -> None:
@@ -430,6 +433,17 @@ class Session:
                 "first": live["first"], "win": live["win"], "draw": live["draw"],
                 "deal_in": live["deal_in"], "avg_rank": live["avg_rank"],
                 "wall": {"win": wall["win"], "draw": wall["draw"], "n": wall["n"]}}  # fmt: skip
+
+    def review_target(self) -> tuple:
+        """``(log snapshot, decisions up to, default seat)`` for the move review: a replay
+        is reviewed whole, a game in play up to the last move made."""
+        if self.replay is not None:
+            gl = self.replay["log"]
+            return gl, None, 0
+        gl = self.table.log
+        snap = GameLog(gl.seed, gl.rules, list(gl.actions), gl.first_wall, list(gl.agents),
+                       gl.rounds, gl.source)  # fmt: skip
+        return snap, None, self.viewer()
 
     # -- replay viewer
 

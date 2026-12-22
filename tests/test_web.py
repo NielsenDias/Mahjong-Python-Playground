@@ -12,6 +12,7 @@ from mahjong_playground import odds
 from mahjong_playground.agents import HeuristicAgent
 from mahjong_playground.runner import play_game
 from mahjong_playground.web import server
+from mahjong_playground.web.api import dispatch
 from mahjong_playground.web.server import Session
 
 
@@ -493,3 +494,57 @@ def test_static_paths_are_relative():
         assert "`/tiles" not in text and 'fetch("/' not in text, js.name
     for css in static.glob("*.css"):
         assert "url(/" not in css.read_text(), css.name
+
+
+# --- move review (#129) ------------------------------------------------------------------
+
+
+def _played_log(seed: int) -> dict:
+    from mahjong_playground.agents import HeuristicAgent
+    from mahjong_playground.runner import Table
+
+    table = Table([HeuristicAgent() for _ in range(4)], seed=seed)
+    for _ in range(80):
+        table.step()
+    return table.log.to_dict()
+
+
+def test_review_route_play_and_replay():
+    s = Session()
+    s.reviewer.n = 16
+    s.new({"seed": 3, "seats": ["human", "heuristic", "heuristic", "heuristic"]})
+    for _ in range(40):
+        s.step_bot()
+        v = s.view()
+        if v.get("legal", {}).get("0"):
+            s.act(0, v["legal"]["0"][0]["action"])
+    status, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    assert status == 200 and got["seat"] == 0 and got["total"] >= 0
+    s.reviewer.wait(60)
+    _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    n = len(s.table.log.actions)
+    assert all(m["index"] < n for m in got["marks"])
+    assert got["done"] == got["total"] and not got["running"]
+    json.dumps(got)
+    s.load_replay(_played_log(4))
+    _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["1"]}, None)
+    assert got["seat"] == 1 and got["total"] > 0
+
+
+def test_review_switching_game_drops_old_results():
+    from mahjong_playground.log import GameLog
+    from mahjong_playground.web.review import game_key
+
+    s = Session()
+    s.reviewer.n = 8
+    a, b = _played_log(5), _played_log(6)
+    s.load_replay(a)
+    dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    s.load_replay(b)
+    _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    key_b = game_key(GameLog.from_dict(b))
+    assert got["key"] == key_b
+    assert all(j["key"] == key_b for j in s.reviewer.queued())
+    s.reviewer.wait(120)
+    _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    assert got["key"] == key_b and got["done"] == got["total"]

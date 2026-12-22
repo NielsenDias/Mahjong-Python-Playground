@@ -20,6 +20,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
+import threading
+import time
+from array import array
 
 from ..actions import (
     DISCARD_AKA,
@@ -93,20 +97,26 @@ def screen(gl: GameLog, seat: int, net, upto: int | None = None, n: int = N_APP)
                 probs = {b: round(float(pr[b]), 4) for b in [*ranked[:3], a]}
                 kind = _kind(a)
                 slot = len(st.melds[p]) if kind == "call" else len(st.discards[p])
-                job = None
+                d = {"index": i, "round": len(g.history), "action": a, "kind": kind,
+                     "slot": slot, "probs": probs, "top": top, "job": None}  # fmt: skip
                 if a != top:
                     if log_d is None:
                         log_d = gl.to_dict()
                     cands = list(dict.fromkeys([a, *ranked[:2]]))
                     job = _job(log_d, gl, seat, i, cands, probs, n)
-                out.append({"index": i, "round": len(g.history), "action": a, "kind": kind,
-                            "slot": slot, "probs": probs, "top": top, "job": job})  # fmt: skip
+                    job["decision"] = {k: d[k] for k in ("index", "round", "kind", "slot",
+                                                         "action")}  # fmt: skip
+                    d["job"] = job
+                out.append(d)
         g.step(p, a)
     return out
 
 
 def _job(log_d: dict, gl: GameLog, seat: int, index: int, cands, probs, n: int) -> dict:
-    return {"key": game_key(gl), "log": log_d, "seat": seat, "index": index,
+    key = game_key(gl)
+    prefix = hashlib.sha1(array("q", gl.actions[: index + 1]).tobytes()).hexdigest()[:10]
+    return {"id": f"{key}:{seat}:{index}:{prefix}", "key": key, "log": log_d, "seat": seat,
+            "index": index,
             "candidates": [int(c) for c in cands],
             "probs": {int(k): float(v) for k, v in probs.items()}, "n": n,
             "seed": index}  # fmt: skip
@@ -205,6 +215,99 @@ def mark(decision: dict, result: dict) -> dict:
             "name": action_name(decision["action"]), "better": better,
             "better_name": action_name(better) if better is not None else None,
             "cost": result["cost"], "values": result["values"]}  # fmt: skip
+
+
+def review_task(job: dict, threads: int = 1) -> dict:
+    """A job run end to end: ``{"id", "mark"}``, the mark ``None`` for unmarked moves."""
+    r = review_job(job, threads)
+    return {"id": job["id"], "mark": mark(job["decision"], r) if r["label"] else None}
+
+
+def review_jobs(gl: GameLog, seat: int, upto: int | None = None, n: int = N_WEB) -> dict:
+    """The website's half: the jobs only; its odds workers run them (``review_task``)."""
+    from ..train.numpy_net import shared
+
+    jobs = [d["job"] for d in screen(gl, seat, shared(), upto, n) if d["job"]]
+    return {"key": game_key(gl), "seat": seat, "total": len(jobs), "jobs": jobs, "marks": []}
+
+
+class Reviewer:
+    """The app's half: one background thread works through the jobs of the game and seat
+    asked for last; results are cached by job id (game, seat, decision, moves so far)."""
+
+    def __init__(self, n: int = N_APP, threads: int | None = None) -> None:
+        self.n = n
+        self.threads = threads or max(1, (os.cpu_count() or 2) // 2)
+        self.lock = threading.Condition()
+        self.results: dict[str, dict | None] = {}
+        self.queue: list[dict] = []
+        self.current: tuple[str, int] | None = None
+        self.running: dict | None = None
+        self._thread: threading.Thread | None = None
+        self._screened: tuple | None = None
+
+    def _screen(self, gl: GameLog, seat: int, upto: int | None) -> list[dict]:
+        from ..train.numpy_net import shared
+
+        k = (game_key(gl), seat, len(gl.actions) if upto is None else upto, self.n)
+        if self._screened is None or self._screened[0] != k:
+            self._screened = (k, screen(gl, seat, shared(), upto, self.n))
+        return self._screened[1]
+
+    def request(self, gl: GameLog, seat: int, upto: int | None = None) -> dict:
+        key = game_key(gl)
+        jobs = [d["job"] for d in self._screen(gl, seat, upto) if d["job"]]
+        with self.lock:
+            if self.current != (key, seat):
+                self.queue = []
+                self.current = (key, seat)
+            queued = {j["id"] for j in self.queue}
+            if self.running:
+                queued.add(self.running["id"])
+            self.queue += [j for j in jobs if j["id"] not in self.results and j["id"] not in queued]
+            done = sum(j["id"] in self.results for j in jobs)
+            marks = [self.results[j["id"]] for j in jobs if self.results.get(j["id"])]
+            busy = bool(self.queue) or (self.running is not None
+                                        and self.running["key"] == key)  # fmt: skip
+            if self.queue and self._thread is None:
+                self._thread = threading.Thread(target=self._work, daemon=True)
+                self._thread.start()
+            self.lock.notify_all()
+        return {"key": key, "seat": seat, "done": done, "total": len(jobs), "marks": marks,
+                "running": busy}  # fmt: skip
+
+    def _work(self) -> None:
+        while True:
+            with self.lock:
+                while not self.queue:
+                    self.lock.wait()
+                job = self.running = self.queue.pop(0)
+            try:
+                got = review_task(job, self.threads)["mark"]
+            except Exception:  # a position the core refuses: leave the move unmarked
+                got = None
+            with self.lock:
+                self.results[job["id"]] = got
+                if len(self.results) > 5000:
+                    for k in list(self.results)[:1000]:
+                        del self.results[k]
+                self.running = None
+                self.lock.notify_all()
+
+    def queued(self) -> list[dict]:
+        with self.lock:
+            return list(self.queue)
+
+    def wait(self, timeout: float) -> bool:
+        """Until the queue is empty (tests). Returns False on timeout."""
+        end = time.monotonic() + timeout
+        with self.lock:
+            while self.queue or self.running:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return False
+                self.lock.wait(left)
+        return True
 
 
 __all__ = ["KYUUSHU", "game_key", "label_from", "make_job", "mark", "review_job", "screen",

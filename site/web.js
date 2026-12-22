@@ -5,7 +5,9 @@
 // - a game worker (Pyodide + the playground) answers the GUI's /api/* routes through
 //   web/api.py dispatch();
 // - odds workers compute win odds and wall favour (split into parts, merged here, as in
-//   web/odds_job.py) and Analyze, so the board never waits for them.
+//   web/odds_job.py), Analyze and the move review's playouts, so the board never waits
+//   for them. Review jobs go one per odds worker at a time: odds requests wait behind at
+//   most one job, never behind the whole queue.
 // In Node (site/web.test.mjs) this file exports its pure parts instead of starting.
 
 const PlaygroundWebCore = (() => {
@@ -72,13 +74,60 @@ const PlaygroundWebCore = (() => {
       return merged;
     }
 
+    // --- move review: the game worker screens (review_jobs), odds workers play out
+    const review = { key: null, seat: null, queue: [], results: new Map(), running: new Map(), busy: new Set() };
+
+    async function pump() {
+      const pool = await oddsPool();
+      if (pool[0] === workers.game) return;  // never on the game worker: the board would wait
+      for (const w of pool) {
+        if (review.busy.has(w) || !review.queue.length) continue;
+        const job = review.queue.shift();
+        review.busy.add(w);
+        review.running.set(job.id, job.key);
+        w.call({ type: "review", job }).then(
+          (r) => review.results.set(job.id, r.mark || null),
+          () => review.results.set(job.id, null),
+        ).finally(() => {
+          review.busy.delete(w);
+          review.running.delete(job.id);
+          pump();
+        });
+      }
+    }
+
+    async function reviewApi(query) {
+      const got = answer(await workers.game.call({ type: "api", method: "GET", path: "/api/review_jobs", query }));
+      if (review.key !== got.key || review.seat !== got.seat) {
+        review.queue = [];
+        review.key = got.key;
+        review.seat = got.seat;
+      }
+      const queued = new Set(review.queue.map((j) => j.id));
+      for (const j of got.jobs) {
+        if (!review.results.has(j.id) && !queued.has(j.id) && !review.running.has(j.id)) review.queue.push(j);
+      }
+      if (review.results.size > 5000) review.results.clear();
+      pump();
+      const ids = got.jobs.map((j) => j.id);
+      return {
+        key: got.key,
+        seat: got.seat,
+        done: ids.filter((id) => review.results.has(id)).length,
+        total: ids.length,
+        marks: ids.map((id) => review.results.get(id)).filter(Boolean),
+        running: review.queue.length > 0 || [...review.running.values()].includes(got.key),
+      };
+    }
+
     async function api(full, body) {
       const { path, query } = splitPath(full);
       if (path === "/api/odds") return odds();
+      if (path === "/api/review") return reviewApi(query);
       const msg = { type: "api", method: body === undefined ? "GET" : "POST", path, query, body: body === undefined ? null : body };
       if (path === "/api/analyze") {
         const pool = await oddsPool();
-        const w = pool[turn++ % pool.length];
+        const w = pool[turn++ % pool.length];  // (may share a worker with a review job)
         await w.ready;
         return answer(await w.call(msg));
       }

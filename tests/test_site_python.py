@@ -188,3 +188,16 @@ def test_odds_position_route_is_json():
     back = json.loads(json.dumps(obj))
     assert rules_from_dict(back["pos"]["rules"]) == s.table.rules
     assert back["key"][3] == len(back["pos"]["actions"])
+
+
+def test_review_jobs_route_is_json():
+    s = _session_mid_round()
+    for _ in range(60):
+        s.step_bot()
+    status, obj = dispatch(s, None, "GET", "/api/review_jobs", {"seat": ["0"]}, None)
+    assert status == 200 and obj["seat"] == 0
+    back = json.loads(json.dumps(obj))
+    assert back["total"] == len(back["jobs"])
+    for j in back["jobs"]:
+        assert j["n"] == 192 and j["id"].startswith(back["key"])
+        assert {"index", "round", "kind", "slot", "action"} <= set(j["decision"])
