@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "src" / "mahjong_playground" / "web" / "static"
 PYODIDE = "0.29.5"
 CDN = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE}/full/"
-REPO = "https://github.com/NielsenDias/Mahjong-Python-Playground"
+REPO = "https://github.com/NielsenDias/mahjong-playground"
 
 
 def _tables_name() -> str:

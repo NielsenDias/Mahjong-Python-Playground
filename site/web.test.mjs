@@ -67,7 +67,7 @@ test("a start-up failure names what failed", () => {
   const text = Core.failureText("pyodide.js failed to load (network)");
   assert.match(text, /could not start/);
   assert.match(text, /pyodide\.js failed to load/);
-  assert.match(text, /github\.com\/NielsenDias\/Mahjong-Python-Playground/);
+  assert.match(text, /github\.com\/NielsenDias\/mahjong-playground/);
 });
 
 test("odds and analyze skip odds workers that failed or died", async () => {

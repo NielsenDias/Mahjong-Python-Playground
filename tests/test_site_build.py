@@ -31,7 +31,7 @@ def test_build_layout(tmp_path):
     app = html.index('src="app.js"')
     assert cfg < web < app and html.index('src="web.js"') < html.index('src="results.js"')
     assert "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/" in html
-    assert "github.com/NielsenDias/Mahjong-Python-Playground" in html
+    assert "github.com/NielsenDias/mahjong-playground" in html
     assert (out / "tables.pkl.gz").exists() and not (out / names[3]).exists()
     for f in (*names[:3], "web.js", "worker.js", "eloworld.json", ".nojekyll", "app.js",
               "style.css", "tiles/Man1.svg", "majsoul-capture.user.js"):  # fmt: skip

@@ -1,9 +1,9 @@
-# Mahjong Python Playground
+# Mahjong Playground
 
 A **fast 4-player Riichi mahjong engine** written for self-play and adversarial
 training of neural networks, and also playable by humans through a GUI.
 
-**Try it in your browser:** <https://nielsendias.github.io/Mahjong-Python-Playground/>. No install: you can play against the bots, see the win
+**Try it in your browser:** <https://nielsendias.github.io/mahjong-playground/>. No install: you can play against the bots, see the win
 odds and wall favour, use the Analyze tab and browse the Elo World results
 ([more](#website)).
 
@@ -19,7 +19,7 @@ is what training runs on.
 > PettingZoo and vectorized envs, rewards), the C++ core, PPO training with native bot
 > opponents, behaviour cloning from Tenhou Houou games, and **Elo World**: a zoo of ~100
 > weird bots with duplicate tournaments, ratings and per-bot PDF profiles. See the
-> [milestones](https://github.com/NielsenDias/Mahjong-Python-Playground/milestones) and
+> [milestones](https://github.com/NielsenDias/mahjong-playground/milestones) and
 > the roadmap below.
 >
 > Throughput on one CPU core:
@@ -136,7 +136,7 @@ dora and draws to tenpai on this wall; the wall's tiles need "Show all hands". T
 
 ### Website
 
-<https://nielsendias.github.io/Mahjong-Python-Playground/> runs the same GUI entirely in the browser: Python through
+<https://nielsendias.github.io/mahjong-playground/> runs the same GUI entirely in the browser: Python through
 [Pyodide](https://pyodide.org) and the C++ core compiled to WebAssembly. Nothing runs on a
 server; the first visit downloads about 2 MB plus Pyodide (cached afterwards) and starts in
 a few seconds.
