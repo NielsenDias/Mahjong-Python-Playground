@@ -115,7 +115,8 @@ const PlaygroundWebCore = (() => {
         seat: got.seat,
         done: ids.filter((id) => review.results.has(id)).length,
         total: ids.length,
-        marks: ids.map((id) => review.results.get(id)).filter(Boolean),
+        marks: [...(got.marks || []), ...ids.map((id) => review.results.get(id)).filter(Boolean)]
+          .sort((a, b) => a.index - b.index),
         running: review.queue.length > 0 || [...review.running.values()].includes(got.key),
       };
     }

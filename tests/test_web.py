@@ -411,6 +411,8 @@ def test_static_files_served():
             r = urllib.request.urlopen(f"{base}/{name}")
             assert r.status == 200 and "javascript" in r.headers["Content-Type"]
         assert 'id="results-view"' in html and 'data-view="results"' in html
+        assert 'data-view="results" aria-pressed="false">Elo World</button>' in html
+        assert "https://www.youtube.com/watch?v=DpXy041BIlA" in html and "suckerpinch" in html
         assert 'id="analyze-view"' in html and 'data-view="analyze"' in html
     finally:
         httpd.shutdown()

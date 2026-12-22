@@ -106,8 +106,9 @@ Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playg
 | `~/Documents/git/ext/Mortal/` | Mortal source with built `mortal/libriichi.so` (set `MORTAL_DIR` to `.../Mortal/mortal`) |
 | `~/Documents/git/ext/weights/` | Mortal checkpoints: `mortal_582500.pth` (v4), `mortal3.pth` (v3) |
 
-Current Elo World top (2026-12-20, 64 bots, 3 seeds): Mortal v4 1837, Mortal v3 1800,
-BC `runs/bc1/best.pt` 1778, riichi-book-one 1767, heuristic 1760.
+Current Elo World top (2026-12-22, 100 bots, 958k games, no Mortal yet): BC `runs/bc1/best.pt`
+1788, heuristic-plus 1747, heuristic-lookahead 1746; PPO `runs/ppo_baseline/last.pt` 1302.
+Earlier run with Mortal (2026-12-20, 64 bots, 3 seeds): Mortal v4 1837, Mortal v3 1800, BC 1778.
 
 ## Operating notes
 
