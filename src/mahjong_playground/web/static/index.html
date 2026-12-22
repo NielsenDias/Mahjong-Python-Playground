@@ -131,6 +131,16 @@
       <p class="hint" id="odds-note"></p>
     </section>
 
+    <section id="review-panel" aria-live="polite">
+      <div class="row">
+        <label class="check" title="Mark clearly bad moves (? mistake, ?? blunder) and unexpectedly strong ones (!! brilliant). Each move is judged on what that player could see, never on the luck that followed. Ordinary moves get no mark."><input type="checkbox" id="judge"> Judge moves</label>
+        <label class="review-seat-box" hidden>for <select id="review-seat" aria-label="Seat to review"></select></label>
+      </div>
+      <p class="hint" id="review-status"></p>
+      <div id="review-current"></div>
+      <ol id="review-list"></ol>
+    </section>
+
     <section id="controls">
       <div class="row">
         <label class="check"><input type="checkbox" id="reveal"> Show all hands</label>

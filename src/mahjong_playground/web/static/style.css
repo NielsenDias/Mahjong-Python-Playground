@@ -429,3 +429,27 @@ table.az input { width: 9em; font: 13px var(--sans); }
 .web-loading h1 { font-weight: 500; margin: 0 0 8px; }
 .web-loading p { margin: 0; color: #d8c8a8; }
 .web-loading.failed p { max-width: 520px; line-height: 1.5; color: #ffd9c9; }
+
+/* --- move review (#129) ---------------------------------------------------------- */
+#review-panel .row { gap: 8px; align-items: center; }
+.review-seat-box { font-size: 13px; color: var(--muted); }
+.mv-badge {
+  position: absolute; top: -18%; left: 50%; transform: translateX(-50%); z-index: 3;
+  min-width: 1.6em; padding: 0 .3em; border-radius: 999px; pointer-events: auto;
+  font: 700 calc(var(--w) * .42) / 1.35 var(--sans); color: #fff; text-align: center;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+.meld { position: relative; }
+.meld > .mv-badge { top: -22%; --w: var(--ts); }
+.mv-blunder { --mv: #b3261e; }
+.mv-mistake { --mv: #d9822b; }
+.mv-brilliant { --mv: #1f7a8c; }
+.mv-badge.mv-blunder, .mv-badge.mv-mistake, .mv-badge.mv-brilliant { background: var(--mv); }
+.mv-line { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--mv); font-size: 14px; }
+#review-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mv-item {
+  width: 100%; text-align: left; border: 0; background: none; padding: 3px 6px; border-radius: 4px;
+  font: 13px var(--sans); color: var(--ink); border-left: 3px solid var(--mv); cursor: pointer;
+}
+.mv-item:hover:not(:disabled), .mv-item:focus-visible { background: rgba(0, 0, 0, .05); }
+.mv-item:disabled { cursor: default; }

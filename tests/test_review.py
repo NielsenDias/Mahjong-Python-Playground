@@ -44,7 +44,8 @@ def test_screen_skips_forced_and_matches_net():
     for d in got:
         top = max(d["probs"], key=d["probs"].get)
         assert d["top"] == top
-        assert (d["job"] is None) == (d["action"] == d["top"])
+        unmarkable = d["action"] == d["top"] or d["probs"][d["action"]] >= review.ERROR_P
+        assert (d["job"] is None) == unmarkable
         assert d["action"] in d["probs"]
 
 
@@ -56,10 +57,13 @@ def test_no_mark_before_the_move():
 
 def test_labels_from_cost():
     lf = review.label_from
-    assert lf(0.30, 0.05, 0.4, False) == "blunder"
-    assert lf(0.15, 0.05, 0.4, False) == "mistake"
-    assert lf(0.15, 0.10, 0.4, False) is None  # inside the noise
-    assert lf(0.05, 0.01, 0.4, False) is None  # too small to mark
+    assert lf(0.30, 0.05, 0.05, False) == "blunder"
+    assert lf(0.15, 0.05, 0.05, False) == "mistake"
+    assert lf(0.15, 0.10, 0.05, False) is None  # inside the noise
+    assert lf(0.05, 0.01, 0.05, False) is None  # too small to mark
+    # strong players make this move often (the network gives it >= 20 %): the playout
+    # bots may just not know how to follow it up (e.g. a pon going for toitoi)
+    assert lf(0.30, 0.05, 0.25, False) is None
     assert lf(0.12, 0.05, 0.05, True) == "brilliant"
     assert lf(0.12, 0.05, 0.20, True) is None  # the network saw it too
     assert lf(0.12, 0.08, 0.05, True) is None  # inside the noise

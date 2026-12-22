@@ -9,8 +9,10 @@ Design: ``docs/superpowers/specs/2026-12-22-move-review-design.md``.
    the network's top 2 from the seat's point of view (``odds.compute(viewer=seat)``: the
    other hands and the wall are redealt, riichi hands stay tenpai), with the same seed
    for every candidate so the playouts are paired, and compares expected final placement.
-3. :func:`label_from` marks the move only when the difference is clear of the noise:
-   ``blunder``, ``mistake`` or ``brilliant``; everything else stays unmarked.
+3. :func:`label_from` marks the move only when the difference is clear of the noise
+   and the network also found the move unlikely (< 20 % for an error, < 10 % for a
+   brilliant move): ``blunder``, ``mistake`` or ``brilliant``; everything else stays
+   unmarked. Only unexpected moves get a mark.
 
 Jobs are plain JSON (the website runs them in its odds workers).
 """
@@ -42,6 +44,8 @@ from ..log import GameLog, pack, rules_to_dict
 MISTAKE = 0.10  # expected places lost
 BLUNDER = 0.25
 BRILLIANT_P = 0.10  # the network gave the move less than this
+ERROR_P = 0.20  # mistakes / blunders too: a move strong players often make is not marked,
+# since the playout bots may just not know how to follow it up (a pon for toitoi)
 NOISE_Z = 2.0  # a mark needs the difference beyond NOISE_Z paired standard errors
 N_APP = 512  # playouts per candidate
 N_WEB = 192
@@ -78,7 +82,8 @@ def screen(gl: GameLog, seat: int, net, upto: int | None = None, n: int = N_APP)
 
     ``slot``: the pond index of the discard (riichi: of the riichi tile) or the meld index
     of a call, so the GUI can put a mark on the right tile. ``job``: the playouts to run
-    (``None`` when the seat played the network's top move)."""
+    (``None`` when no mark is possible: the network's top move, or one it gives
+    ``ERROR_P`` or more)."""
     enc = Encoder(oracle=False)
     acts = gl.actions if upto is None else gl.actions[:upto]
     log_d = None
@@ -99,7 +104,7 @@ def screen(gl: GameLog, seat: int, net, upto: int | None = None, n: int = N_APP)
                 slot = len(st.melds[p]) if kind == "call" else len(st.discards[p])
                 d = {"index": i, "round": len(g.history), "action": a, "kind": kind,
                      "slot": slot, "probs": probs, "top": top, "job": None}  # fmt: skip
-                if a != top:
+                if a != top and probs[a] < ERROR_P:  # anything else can get no mark
                     if log_d is None:
                         log_d = gl.to_dict()
                     cands = list(dict.fromkeys([a, *ranked[:2]]))
@@ -170,6 +175,8 @@ def label_from(cost: float, se: float, your_p: float, best_is_yours: bool) -> st
         return None
     if best_is_yours:
         return "brilliant" if your_p < BRILLIANT_P else None
+    if your_p >= ERROR_P:
+        return None
     if cost > BLUNDER:
         return "blunder"
     if cost >= MISTAKE:

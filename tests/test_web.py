@@ -499,12 +499,12 @@ def test_static_paths_are_relative():
 # --- move review (#129) ------------------------------------------------------------------
 
 
-def _played_log(seed: int) -> dict:
+def _played_log(seed: int, steps: int = 80) -> dict:
     from mahjong_playground.agents import HeuristicAgent
     from mahjong_playground.runner import Table
 
     table = Table([HeuristicAgent() for _ in range(4)], seed=seed)
-    for _ in range(80):
+    for _ in range(steps):
         table.step()
     return table.log.to_dict()
 
@@ -548,3 +548,41 @@ def test_review_switching_game_drops_old_results():
     s.reviewer.wait(120)
     _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
     assert got["key"] == key_b and got["done"] == got["total"]
+
+
+def test_review_panel_in_the_gui():
+    from pathlib import Path
+
+    static = Path(server.__file__).parent / "static"
+    html = (static / "index.html").read_text()
+    for el in (
+        'id="review-panel"',
+        'id="judge"',
+        'id="review-seat"',
+        'id="review-status"',
+        'id="review-current"',
+        'id="review-list"',
+        "Judge moves",
+    ):
+        assert el in html, el
+    js = (static / "app.js").read_text()
+    assert '"mjp.judge.play"' in js and '"mjp.judge.replay"' in js
+    assert "/api/review" in js
+
+
+def test_views_carry_the_round():
+    s = Session()
+    s.new({"seed": 2, "seats": ["heuristic"] * 4})
+    assert s.view()["round"] == 0
+    s.load_replay(_played_log(4, 600))
+    gl = s.replay["log"]
+    g = gl.new_game()
+    for i, x in enumerate(gl.actions):
+        if g.step(x >> 7, x & 127) is not None:
+            s.seek(i + 1)  # the board shows the next round (the result sits on top)
+            assert s.view()["round"] == len(g.history)
+            s.seek(i)
+            assert s.view()["round"] == len(g.history) - 1
+            break
+    else:
+        raise AssertionError("no round ended")

@@ -333,6 +333,7 @@ class Session:
         waiting = [p for p in g.to_act() if p in humans]
         v = {
             "mode": "play",
+            "round": len(g.history),  # the round on the board (move review marks)
             "kinds": self.kinds,
             "names": [a.name for a in self.table.agents],
             "viewer": viewer,
@@ -507,6 +508,7 @@ class Session:
                 result = None
         return {
             "mode": "replay",
+            "round": len(g.history),
             "index": idx,
             "length": len(gl.actions),
             "agents": gl.agents,

@@ -46,7 +46,7 @@ Arrows point down only: lower layers never import upper ones.
 | `wall_analysis.py` | per-seat wall favourability, shuffle uniformity chi-square |
 | `favour.py` | `round_favour`: starting stats + wall favour of a full or partly known wall (random fills, native playouts in a thread pool); `fair_deal_test`: starting shanten vs fair shuffles (exact) |
 | `evaluate.py` | average rank etc. of an agent vs fixed opponents over fixed seeds |
-| `odds.py` | GUI win odds: Monte Carlo playouts in the C++ core (`cpp/src/odds.cpp`) |
+| `odds.py` | GUI win odds: Monte Carlo playouts in the C++ core (`cpp/src/odds.cpp`); `viewer=seat` mode (move review): hidden tiles redealt from that seat's view (`GameState::redraw_hidden`, riichi hands kept tenpai), playouts paired by seed, per-playout `ranks` |
 
 ## RL interface and C++ core
 
@@ -73,6 +73,7 @@ when the core is not installed.
 | `ppo.py` | `PPOConfig`, `Rollout`, `train()`; CLI `mahjong-train` (self-play or `--bots N` native heuristics, `--resume`) |
 | `league.py` | league PPO (#127): learner vs PFSP pool of frozen nets + own snapshots, KL anchor to the start checkpoint; CLI `mahjong-league` |
 | `bc.py` | behaviour cloning from mjai logs: `prepare` (replay games → compact `.npz`), `train` (policy = human move, value = return), `evaluate`; CLI `mahjong-bc` |
+| `numpy_net.py`, `bc_houou.npz` | the policy net's forward pass in numpy (no torch needed: website, move review) and the packaged Houou BC weights; `export_npz.py` writes them from a checkpoint; seat `bc-houou` |
 | `agent.py` | `PolicyAgent`, `load_agent("PATH[?sample][&rules=defense+riichi+placement]")`: any checkpoint as an `Agent`, optionally wrapped in `RuledAgent` (plus-bot rule overlays); sets `last_info` (value, top-3 policy) |
 
 BC and PPO checkpoints share the format, so `ckpt:runs/bc1/best.pt` works anywhere a
@@ -121,6 +122,7 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `web/seats.py` | seat catalog for the GUI: sorted by Elo World rating with skill bands (`band`) for the seat menu, tiers + Networks (`group`) for the Results tab, friendly network labels, `network_status` (file / torch / `MORTAL_DIR` checks) |
 | `web/hints.py` | `discard_hints(state, seat)`: every discard's shanten, improving tiles (waits once tenpai), unseen counts, furiten — public info + own hand only (`tests/test_hints.py` scrambles other hands) |
 | `web/analyze.py` | Analyze tab: fetches pasted game links/IDs, detects pasted walls / mjlog / tenhou.net/6 / mjai / playground logs, per-round favour, per-game totals, per-account fair-deal test; served by POST `/api/analyze` |
+| `web/review.py` | move review: `screen` (numpy BC network on every decision of a seat), `review_job` (the move + the net's top 2 played out from the seat's view, paired), `label_from` (blunder / mistake / brilliant, only clear of noise and unexpected for the network), `Reviewer` (app background thread), `review_jobs` (website: jobs for the odds workers); `GET /api/review`, `/api/review_jobs` |
 | `web/results.py` | `ResultsStore`: reads an Elo World `games.jsonl` (reloads when it changes, skips torn lines, current rules only); global and head-to-head views |
 | `web/static/` | `index.html`, `app.js` (play view), `results.js` (Results tab), `analyze.js` (Analyze tab), `majsoul-capture.user.js` (Mahjong Soul userscript: saves the raw replay answer), `sound.js` (WebAudio effects), `scenario.js` (tile palette editor), `style.css`, `tiles/*.svg` (public-domain art); plain JS, no build step |
 | `web/odds_job.py` | website odds split into jobs: `position_json`, `odds_job(job)` (one worker's share of the samples), `merge_odds(parts)` |
@@ -140,5 +142,6 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `tests/test_rl.py`, `test_train.py`, `test_bc.py` | encoding/leaks/envs, PPO, BC |
 | `tests/test_import.py`, `test_mjai.py` | importers, mjai bridge (fixtures in `tests/data/`) |
 | `tests/test_web.py`, `test_odds.py`, `test_analytics.py` | GUI backend, win odds, stats |
+| `tests/test_review.py`, `test_odds_viewer.py`, `test_numpy_net.py` | move review: labels, viewer-mode playouts, numpy network vs torch |
 | `bench/` | `bench_random_play.py`, `bench_env.py` (`--native`), `bench_representation.py`, `test_micro.py` |
 | `examples/` | `selfplay_ppo.py` (minimal PPO), `mahjong_lib_examples.py` |
