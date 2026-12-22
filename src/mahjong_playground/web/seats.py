@@ -13,6 +13,8 @@ from ..arena import BOTS
 from ..arena.descriptions import describe
 
 NETWORK_PREFIXES = ("ckpt:", "mortal:")
+BC_HOUOU = "bc-houou"  # the packaged numpy copy of runs/bc1/best.pt (move review, website)
+BC_HOUOU_SOURCE = "ckpt:runs/bc1/best.pt"  # its Elo World name
 MORTAL_LABELS = {"mortal_582500": "Mortal v4 (582k)", "mortal3": "Mortal v3"}
 
 MORTAL_TEXT = (
@@ -100,6 +102,10 @@ def seat_catalog(extra: list[str], ratings: dict[str, int]) -> list[dict]:
         out.append({"name": name, "label": name, "tier": spec.tier,
                     "group": f"Tier {spec.tier}", "desc": spec.desc, "long": describe(name),
                     "available": True, "reason": ""})  # fmt: skip
+    out.append({"name": BC_HOUOU, "label": "Network: Houou behaviour cloning", "tier": None,
+                "group": "Networks", "desc": "Trained network (runs in numpy)",
+                "long": network_description(BC_HOUOU_SOURCE),
+                "available": True, "reason": ""})  # fmt: skip
     seen = set()
     for name in [*extra, *ratings]:
         if not is_network(name) or name in seen:
@@ -111,7 +117,7 @@ def seat_catalog(extra: list[str], ratings: dict[str, int]) -> list[dict]:
                     "group": "Networks", "desc": desc, "long": network_description(name),
                     "available": ok, "reason": why})  # fmt: skip
     for e in out:
-        e["elo"] = ratings.get(e["name"])
+        e["elo"] = ratings.get(BC_HOUOU_SOURCE if e["name"] == BC_HOUOU else e["name"])
         e["band"] = skill_band(e["elo"])
     out.sort(key=lambda e: (e["elo"] is None, -(e["elo"] or 0), e["name"]))
     return out

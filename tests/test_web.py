@@ -12,6 +12,7 @@ from mahjong_playground import odds
 from mahjong_playground.agents import HeuristicAgent
 from mahjong_playground.runner import play_game
 from mahjong_playground.web import server
+from mahjong_playground.web.api import dispatch
 from mahjong_playground.web.server import Session
 
 
@@ -180,7 +181,7 @@ def test_networks_deduplicated_and_described(tmp_path):
     ck.write_bytes(b"x")
     name = f"ckpt:{ck}"
     cat = seats.seat_catalog([name], {name: 1700, "random": 1100})
-    nets = [e for e in cat if e["group"] == "Networks"]
+    nets = [e for e in cat if e["group"] == "Networks" and e["name"] != seats.BC_HOUOU]
     assert [e["name"] for e in nets] == [name]
     assert str(ck) in nets[0]["long"]
 
@@ -190,7 +191,11 @@ def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
     w = tmp_path / "mortal3.pth"
     w.write_bytes(b"x")
     monkeypatch.delenv("MORTAL_DIR", raising=False)
-    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], {}) if e["group"] == "Networks"]
+    (e,) = [
+        e
+        for e in seats.seat_catalog([f"mortal:{w}"], {})
+        if e["group"] == "Networks" and e["name"] != seats.BC_HOUOU
+    ]
     assert e["available"] is False and "MORTAL_DIR" in e["reason"]
 
 
@@ -204,7 +209,11 @@ def test_mortal_found_next_to_its_weights_without_env(monkeypatch, tmp_path):
     mortal.mkdir(parents=True)
     (mortal / "libriichi.so").write_bytes(b"")
     monkeypatch.delenv("MORTAL_DIR", raising=False)
-    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], {}) if e["group"] == "Networks"]
+    (e,) = [
+        e
+        for e in seats.seat_catalog([f"mortal:{w}"], {})
+        if e["group"] == "Networks" and e["name"] != seats.BC_HOUOU
+    ]
     assert e["available"] is True, e["reason"]
     from mahjong_playground.mjai_bots import find_mortal_dir
 
@@ -212,7 +221,11 @@ def test_mortal_found_next_to_its_weights_without_env(monkeypatch, tmp_path):
 
 
 def test_missing_network_file_unavailable():
-    (e,) = [e for e in seats.seat_catalog(["ckpt:/nope/best.pt"], {}) if e["group"] == "Networks"]
+    (e,) = [
+        e
+        for e in seats.seat_catalog(["ckpt:/nope/best.pt"], {})
+        if e["group"] == "Networks" and e["name"] != seats.BC_HOUOU
+    ]
     assert e["available"] is False and "not found" in e["reason"]
 
 
@@ -481,3 +494,95 @@ def test_static_paths_are_relative():
         assert "`/tiles" not in text and 'fetch("/' not in text, js.name
     for css in static.glob("*.css"):
         assert "url(/" not in css.read_text(), css.name
+
+
+# --- move review (#129) ------------------------------------------------------------------
+
+
+def _played_log(seed: int, steps: int = 80) -> dict:
+    from mahjong_playground.agents import HeuristicAgent
+    from mahjong_playground.runner import Table
+
+    table = Table([HeuristicAgent() for _ in range(4)], seed=seed)
+    for _ in range(steps):
+        table.step()
+    return table.log.to_dict()
+
+
+def test_review_route_play_and_replay():
+    s = Session()
+    s.reviewer.n = 16
+    s.new({"seed": 3, "seats": ["human", "heuristic", "heuristic", "heuristic"]})
+    for _ in range(40):
+        s.step_bot()
+        v = s.view()
+        if v.get("legal", {}).get("0"):
+            s.act(0, v["legal"]["0"][0]["action"])
+    status, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    assert status == 200 and got["seat"] == 0 and got["total"] >= 0
+    s.reviewer.wait(60)
+    _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    n = len(s.table.log.actions)
+    assert all(m["index"] < n for m in got["marks"])
+    assert got["done"] == got["total"] and not got["running"]
+    json.dumps(got)
+    s.load_replay(_played_log(4))
+    _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["1"]}, None)
+    assert got["seat"] == 1 and got["total"] > 0
+
+
+def test_review_switching_game_drops_old_results():
+    from mahjong_playground.log import GameLog
+    from mahjong_playground.web.review import game_key
+
+    s = Session()
+    s.reviewer.n = 8
+    a, b = _played_log(5), _played_log(6)
+    s.load_replay(a)
+    dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    s.load_replay(b)
+    _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    key_b = game_key(GameLog.from_dict(b))
+    assert got["key"] == key_b
+    assert all(j["key"] == key_b for j in s.reviewer.queued())
+    s.reviewer.wait(120)
+    _, got = dispatch(s, None, "GET", "/api/review", {"seat": ["0"]}, None)
+    assert got["key"] == key_b and got["done"] == got["total"]
+
+
+def test_review_panel_in_the_gui():
+    from pathlib import Path
+
+    static = Path(server.__file__).parent / "static"
+    html = (static / "index.html").read_text()
+    for el in (
+        'id="review-panel"',
+        'id="judge"',
+        'id="review-seat"',
+        'id="review-status"',
+        'id="review-current"',
+        'id="review-list"',
+        "Judge moves",
+    ):
+        assert el in html, el
+    js = (static / "app.js").read_text()
+    assert '"mjp.judge.play"' in js and '"mjp.judge.replay"' in js
+    assert "/api/review" in js
+
+
+def test_views_carry_the_round():
+    s = Session()
+    s.new({"seed": 2, "seats": ["heuristic"] * 4})
+    assert s.view()["round"] == 0
+    s.load_replay(_played_log(4, 600))
+    gl = s.replay["log"]
+    g = gl.new_game()
+    for i, x in enumerate(gl.actions):
+        if g.step(x >> 7, x & 127) is not None:
+            s.seek(i + 1)  # the board shows the next round (the result sits on top)
+            assert s.view()["round"] == len(g.history)
+            s.seek(i)
+            assert s.view()["round"] == len(g.history) - 1
+            break
+    else:
+        raise AssertionError("no round ended")

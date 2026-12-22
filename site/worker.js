@@ -6,6 +6,7 @@
 //   {type: "init", role, config} -> {type: "progress", text}* then {type: "ready"} | {type: "error", message}
 //   {id, type: "api", method, path, query, body} -> {id, type: "result", result: {status, body}}
 //   {id, type: "odds", job} -> {id, type: "result", result}
+//   {id, type: "review", job} -> {id, type: "result", result: {id, mark}} (web/review.py)
 // Python runs synchronously here, one message at a time.
 
 let py = null;
@@ -41,6 +42,12 @@ def handle_odds(job):
     from mahjong_playground.web.odds_job import odds_job
 
     return json.dumps(odds_job(json.loads(job)))
+
+
+def handle_review(job):
+    from mahjong_playground.web.review import review_task
+
+    return json.dumps(review_task(json.loads(job)))
 `;
 
 async function fetchBytes(url) {
@@ -100,6 +107,8 @@ self.onmessage = async (e) => {
         JSON.stringify(m.body === undefined ? null : m.body));
     } else if (m.type === "odds") {
       out = py.globals.get("handle_odds")(JSON.stringify(m.job));
+    } else if (m.type === "review") {
+      out = py.globals.get("handle_review")(JSON.stringify(m.job));
     } else {
       throw new Error("unknown message " + m.type);
     }

@@ -1,7 +1,8 @@
 // Smoke test of the built website's Python side in Pyodide under Node (#129).
 //   npm i pyodide@0.29.5 && node site/smoke.mjs _site
 // Installs the site's wheels and tables like site/worker.js does, then plays a game
-// through dispatch(), runs an odds job, analyses a Tenhou mjlog and reads the results
+// through dispatch(), runs an odds job, analyses a Tenhou mjlog, screens it for the move
+// review and runs one review job, and reads the results
 // snapshot. Exits non-zero on any failure.
 import { loadPyodide } from "pyodide";
 import { readFileSync } from "node:fs";
@@ -66,6 +67,18 @@ st, a = dispatch(None, None, "POST", "/api/analyze", {}, {"text": open("/site/ga
 assert st == 200, a
 assert all(r["known"] == 136 for r in a["games"][0]["rounds"]), "seed walls not complete"
 T["analyze"] = time.perf_counter() - t
+
+from mahjong_playground.web.review import review_task
+s.load_replay({"mjlog": open("/site/game.xml").read()})
+t = time.perf_counter()
+st, rj = dispatch(s, store, "GET", "/api/review_jobs", {"seat": ["0"]}, None)
+assert st == 200 and rj["jobs"], rj
+T["review_screen"] = time.perf_counter() - t
+t = time.perf_counter()
+got = review_task(rj["jobs"][0])
+assert got["id"] == rj["jobs"][0]["id"], got
+T["review_job"] = time.perf_counter() - t
+T["review_jobs"] = len(rj["jobs"])
 
 st, e = dispatch(s, store, "GET", "/api/eloworld", {"mode": ["global"]}, None)
 assert st == 200 and e["available"] and e["rows"], e

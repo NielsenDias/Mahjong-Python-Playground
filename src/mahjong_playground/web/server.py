@@ -49,7 +49,7 @@ from ..testing import make_wall
 from .api import dispatch
 from .hints import discard_hints
 from .results import ResultsStore
-from .seats import NETWORK_PREFIXES, network_status
+from .seats import BC_HOUOU, NETWORK_PREFIXES, network_status
 
 STATIC = Path(__file__).parent / "static"
 RED_IDS = (16, 52, 88)
@@ -71,6 +71,10 @@ def make_agent(kind: str, seed: int) -> Agent:
         return HumanAgent()
     if kind == "heuristic":
         return HeuristicAgent(explain=True)
+    if kind == BC_HOUOU:  # the packaged behaviour-cloning net, numpy (also on the website)
+        from ..train.numpy_net import NumpyPolicyAgent
+
+        return NumpyPolicyAgent()
     if kind.startswith("rule:"):  # rule:<calls>:<keep>:<tsumogiri 0/1>
         _, calls, keep, tg = (kind.split(":") + ["", "", ""])[:4]
         return RuleBasedAgent(calls or "never", keep or None, tg == "1", seed=seed)
@@ -225,6 +229,9 @@ class Session:
         self.replay: dict | None = None
         self.round_start = 0  # index in the log where the current round began
         self._odds_cache: dict = {}
+        from .review import Reviewer
+
+        self.reviewer = Reviewer()
         self.new({})
 
     def new(self, cfg: dict) -> None:
@@ -326,6 +333,7 @@ class Session:
         waiting = [p for p in g.to_act() if p in humans]
         v = {
             "mode": "play",
+            "round": len(g.history),  # the round on the board (move review marks)
             "kinds": self.kinds,
             "names": [a.name for a in self.table.agents],
             "viewer": viewer,
@@ -427,6 +435,17 @@ class Session:
                 "deal_in": live["deal_in"], "avg_rank": live["avg_rank"],
                 "wall": {"win": wall["win"], "draw": wall["draw"], "n": wall["n"]}}  # fmt: skip
 
+    def review_target(self) -> tuple:
+        """``(log snapshot, decisions up to, default seat)`` for the move review: a replay
+        is reviewed whole, a game in play up to the last move made."""
+        if self.replay is not None:
+            gl = self.replay["log"]
+            return gl, None, 0
+        gl = self.table.log
+        snap = GameLog(gl.seed, gl.rules, list(gl.actions), gl.first_wall, list(gl.agents),
+                       gl.rounds, gl.source)  # fmt: skip
+        return snap, None, self.viewer()
+
     # -- replay viewer
 
     def load_replay(self, log: dict | list) -> None:
@@ -489,6 +508,7 @@ class Session:
                 result = None
         return {
             "mode": "replay",
+            "round": len(g.history),
             "index": idx,
             "length": len(gl.actions),
             "agents": gl.agents,

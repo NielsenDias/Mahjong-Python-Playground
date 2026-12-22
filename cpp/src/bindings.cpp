@@ -375,15 +375,19 @@ NB_MODULE(mahjong_core, m) {
       "odds",
       [](const mj::Rules& r, const std::vector<int>& wall, int round_wind, int dealer,
          const std::vector<int>& scores, int honba, int sticks, const std::vector<int>& actions,
-         int n, uint64_t seed, bool reshuffle, double eps, bool full_game, int threads) {
+         int n, uint64_t seed, bool reshuffle, double eps, bool full_game, int threads,
+         int viewer, int ranks_of) {
         if (scores.size() != 4) throw std::invalid_argument("scores needs 4 values");
+        if (viewer < -1 || viewer > 4) throw std::invalid_argument("viewer must be -1..4");
+        if (ranks_of < -1 || ranks_of > 3) throw std::invalid_argument("ranks_of must be -1..3");
         std::vector<uint8_t> w = to_wall(wall);
+        std::vector<uint8_t> ranks;
         mj::OddsResult o;
         {
           nb::gil_scoped_release release;
           o = mj::odds(r, w.data(), round_wind, dealer, scores.data(), honba, sticks,
                        actions.data(), (int)actions.size(), n, seed, reshuffle, eps, full_game,
-                       threads);
+                       threads, viewer, ranks_of, ranks_of >= 0 ? &ranks : nullptr);
         }
         auto lst = [](const double* v) {
           nb::list l;
@@ -399,11 +403,51 @@ NB_MODULE(mahjong_core, m) {
         d["first"] = lst(o.first);
         d["avg_rank"] = lst(o.avg_rank);
         d["final_score"] = lst(o.final_score);
+        if (ranks_of >= 0 && full_game) {
+          nb::list l;
+          for (uint8_t x : ranks) l.append((int)x);
+          d["ranks"] = l;
+        }
         return d;
       },
       "rules"_a, "wall"_a, "round_wind"_a, "dealer"_a, "scores"_a, "honba"_a, "sticks"_a,
       "actions"_a, "n"_a = 256, "seed"_a = 0, "reshuffle"_a = true, "eps"_a = 0.0,
-      "full_game"_a = true, "threads"_a = 4);
+      "full_game"_a = true, "threads"_a = 4, "viewer"_a = -1, "ranks_of"_a = -1);
+  m.def(
+      "redraw_sample",
+      [](const mj::Rules& r, const std::vector<int>& wall, int round_wind, int dealer,
+         const std::vector<int>& scores, int honba, int sticks, const std::vector<int>& actions,
+         int viewer, uint64_t seed) {
+        // one viewer-mode redraw of a position (tests of the move review's playouts)
+        if (scores.size() != 4) throw std::invalid_argument("scores needs 4 values");
+        std::vector<uint8_t> w = to_wall(wall);
+        mj::Game g(r, 0, w.data());
+        g.round_wind = round_wind;
+        g.kyoku = dealer;
+        g.honba = honba;
+        g.sticks = sticks;
+        for (int q = 0; q < 4; q++) g.scores[q] = scores[q];
+        g.state.new_round(w.data(), dealer, round_wind, scores.data(), honba, sticks);
+        for (int x : actions) g.step(x >> 7, x & 127, true);
+        mj::SplitMix64 rng(seed);
+        g.state.redraw_hidden(viewer, rng);
+        nb::list counts, melds, wl;
+        for (int q = 0; q < 4; q++) {
+          nb::list c, ml;
+          for (int t = 0; t < 34; t++) c.append((int)g.state.counts[q][t]);
+          for (int i = 0; i < g.state.nmelds[q]; i++) ml.append(i);
+          counts.append(c);
+          melds.append(ml);
+        }
+        for (int i = 0; i < 136; i++) wl.append((int)g.state.wall[i]);
+        nb::dict d;
+        d["counts"] = counts;
+        d["melds"] = melds;
+        d["wall"] = wl;
+        return d;
+      },
+      "rules"_a, "wall"_a, "round_wind"_a, "dealer"_a, "scores"_a, "honba"_a, "sticks"_a,
+      "actions"_a, "viewer"_a, "seed"_a);
 
   nb::class_<mj::GameState>(m, "GameState")
       .def(nb::init<const mj::Rules&, uint64_t>(), "rules"_a, "seed"_a = 0)

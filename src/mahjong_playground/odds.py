@@ -5,6 +5,9 @@ of the game) many times with the native heuristic bot on every seat:
 
 - ``reshuffle=True`` (the live indicator): every hand is known but the wall is not. The
   tiles nobody has seen yet are shuffled for each playout.
+- ``viewer=seat`` (move review): only what that seat can see is known; the other
+  concealed hands and the wall are redealt per playout (riichi hands stay tenpai), and
+  playouts are paired by seed so candidate moves can be compared.
 - ``reshuffle=False`` with ``eps > 0`` (the wall indicator): the real wall is kept, and
   each own-turn decision has an ``eps`` chance of discarding a random tile instead. This
   answers "who does this wall favour".
@@ -33,11 +36,17 @@ def position(game, round_actions: list[int]) -> dict:
 
 
 def compute(pos: dict, n: int = 256, seed: int = 0, reshuffle: bool = True, eps: float = 0.0,
-            full_game: bool = True, threads: int = 4) -> dict:  # fmt: skip
+            full_game: bool = True, threads: int = 4, viewer: int = -1,
+            want_ranks: bool = False, ranks_of: int | None = None) -> dict:  # fmt: skip
+    """``viewer`` 0..3: playouts from that seat's point of view (4: nobody's), paired by
+    ``seed``. ``want_ranks``: also ``ranks``, the final placement of ``ranks_of`` (default
+    the viewer) in each playout."""
+    if ranks_of is None:
+        ranks_of = viewer if want_ranks and 0 <= viewer < 4 else -1
     core = native._require()
     return core.odds(native.make_rules(pos["rules"]), pos["wall"], pos["round_wind"],
                      pos["dealer"], pos["scores"], pos["honba"], pos["sticks"], pos["actions"],
-                     n, seed, reshuffle, eps, full_game, threads)  # fmt: skip
+                     n, seed, reshuffle, eps, full_game, threads, viewer, ranks_of)  # fmt: skip
 
 
 def odds(game, round_actions: list[int], **kw) -> dict:

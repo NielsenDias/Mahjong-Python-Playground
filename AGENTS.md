@@ -24,7 +24,7 @@ Main pieces:
 | Training | `train/` | policy net, PPO (`mahjong-train`), league PPO (`mahjong-league`), behaviour cloning (`mahjong-bc`) |
 | Elo World | `arena/` | ~100 personality and plus bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
 | Interop | `importers/`, `exporters/`, `mjai.py`, `mjai_bots.py` | tenhou.net/6, Tenhou mjlog (complete walls from the shuffle seed) + mjai import and export, fetch by link/ID, Mortal as a bot |
-| Front ends | `web/` (GUI), `site/` (website), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab, Analyze tab (wall favour of pasted walls and logs); the same GUI on GitHub Pages in Pyodide |
+| Front ends | `web/` (GUI), `site/` (website), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab, Analyze tab (wall favour of pasted walls and logs), move review (blunder / mistake / brilliant marks); the same GUI on GitHub Pages in Pyodide |
 | Analytics | `stats.py`, `wall_analysis.py`, `favour.py` | rates per agent, wall fairness, favour of partly known walls |
 
 Paths above are under `src/mahjong_playground/` unless shown otherwise.

@@ -98,3 +98,38 @@ test("with no odds worker left, odds run on the game worker", async () => {
   const client = Core.createClient({ game, odds: [broken] });
   assert.equal((await client.api("/api/odds")).n, 8);
 });
+
+test("review jobs spread over odds workers, odds first, results cached", async () => {
+  const log = [];
+  const part = { n: 8, sums: { win: [8, 0, 0, 0], first: [8, 0, 0, 0], deal_in: [0, 0, 0, 0], avg_rank: [8, 16, 24, 32], draw: 0 },
+    wall: { n: 8, win: [8, 0, 0, 0], draw: 0 } };
+  const jobs = [0, 1, 2, 3, 4, 5].map((i) => ({ id: `k:0:${i}`, key: "k", index: i }));
+  const pending = [];
+  const game = fakeWorker("game", { api: (m) => ({ status: 200, body: m.path === "/api/review_jobs"
+    ? { key: "k", seat: 0, total: jobs.length, jobs, marks: [] }
+    : { available: true, key: [9], pos: {} } }) }, log);
+  const mk = (name) => fakeWorker(name, {
+    odds: () => part,
+    review: (m) => new Promise((ok) => pending.push(() => ok({ id: m.job.id, mark: m.job.index === 2 ? { index: 2, label: "mistake" } : null }))),
+  }, log);
+  const client = Core.createClient({ game, odds: [mk("w1"), mk("w2")] });
+  const first = await client.api("/api/review?seat=0");
+  assert.equal(first.total, 6);
+  assert.equal(first.running, true);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(log.filter((x) => x[1] === "review").length, 2);  // one job per odds worker
+  const odds = await client.api("/api/odds");  // answered while 4 jobs still wait
+  assert.equal(odds.n, 16);
+  while (pending.length) {
+    pending.shift()();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const done = await client.api("/api/review?seat=0");
+  assert.equal(done.done, 6);
+  assert.equal(done.running, false);
+  assert.deepEqual(done.marks, [{ index: 2, label: "mistake" }]);
+  const before = log.filter((x) => x[1] === "review").length;
+  await client.api("/api/review?seat=0");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(log.filter((x) => x[1] === "review").length, before);  // cached
+});

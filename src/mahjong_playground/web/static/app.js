@@ -115,6 +115,9 @@ function render() {
   renderResult(v);
   renderOdds();
   requestOdds();
+  renderReview();
+  applyMarks();
+  requestReview();
   soundCues(prevView, v, willAutoPass(v, legal));
   autoPass(v, legal, me);
   renderHints(v, me);
@@ -577,6 +580,144 @@ function renderOdds() {
     "“Wall favours” replays this hand on its real wall with slightly random play.";
 }
 
+// --- move review: ? mistake, ?? blunder, !! brilliant ---------------------------------
+const MARK_GLYPH = { blunder: "??", mistake: "?", brilliant: "!!" };
+const MARK_NAME = { blunder: "Blunder", mistake: "Mistake", brilliant: "Brilliant" };
+const judgeOn = {
+  play: localStorage.getItem("mjp.judge.play") === "1",  // off by default while playing
+  replay: localStorage.getItem("mjp.judge.replay") !== "0",  // on by default in replays
+};
+let review = null;  // the last /api/review answer
+let reviewSeat = 0;  // the seat reviewed in replays
+let reviewBusy = false;
+let reviewAt = 0;
+let reviewTimer = null;
+
+const judging = (v) => !!v && (v.mode === "replay" ? judgeOn.replay : judgeOn.play);
+const reviewedSeat = (v) => (v.mode === "replay" ? reviewSeat : v.viewer);
+
+async function requestReview(force = false) {
+  const v = view;
+  clearTimeout(reviewTimer);
+  if (!judging(v)) return;
+  if (reviewBusy || (!force && Date.now() - reviewAt < 1500)) {
+    reviewTimer = setTimeout(() => requestReview(true), 1500);
+    return;
+  }
+  reviewBusy = true;
+  reviewAt = Date.now();
+  try {
+    review = await api(`/api/review?seat=${reviewedSeat(v)}`);
+  } catch (e) {
+    review = { error: e.message };
+  }
+  reviewBusy = false;
+  renderReview();
+  applyMarks();
+  if (review && (review.running || review.error === undefined && view !== v)) {
+    reviewTimer = setTimeout(() => requestReview(true), 1500);
+  }
+}
+
+// marks for the move on screen and earlier ones only (a replay never shows the future)
+function visibleMarks(v) {
+  if (!review || !review.marks || review.seat !== reviewedSeat(v)) return [];
+  return review.marks.filter((m) => v.mode !== "replay" || m.index < v.index);
+}
+
+function applyMarks() {
+  const v = view;
+  for (const b of document.querySelectorAll(".mv-badge")) b.remove();
+  if (!judging(v)) return;
+  const viewer = v.mode === "replay" ? 0 : v.viewer;
+  const seat = reviewedSeat(v);
+  const layer = document.querySelector(`.layer[data-pos="${(seat - viewer + 4) % 4}"]`);
+  if (!layer) return;
+  for (const m of visibleMarks(v)) {
+    if (m.round !== v.round) continue;
+    let el = null;
+    if (m.kind === "discard" || m.kind === "riichi") el = layer.querySelectorAll(".pond .tile")[m.slot];
+    else if (m.kind === "call") el = layer.querySelectorAll(".meld")[m.slot];
+    if (!el) continue;
+    const b = document.createElement("span");
+    b.className = `mv-badge mv-${m.label}`;
+    b.textContent = MARK_GLYPH[m.label];
+    b.title = markText(m);
+    el.appendChild(b);
+  }
+}
+
+function markText(m) {
+  let t = `${MARK_NAME[m.label]}: ${prettyMove(m.name)}`;
+  if (m.label === "brilliant") t += ` (gains ${m.cost.toFixed(2)} places on the network's choice)`;
+  else t += ` (−${m.cost.toFixed(2)} places)`;
+  if (m.better_name) t += `; better ${prettyMove(m.better_name)}`;
+  return t;
+}
+
+function changeLine(m) {
+  if (m.better === null || m.better === undefined) return "";
+  const a = m.values[m.action] || {}, b = m.values[m.better] || {};
+  const parts = [`expected place ${a.rank.toFixed(2)} → ${b.rank.toFixed(2)}`];
+  if (a.win !== null && b.win !== null && a.win !== undefined) parts.push(`win ${pct(a.win)} → ${pct(b.win)}`);
+  if (a.deal_in !== null && b.deal_in !== null && a.deal_in !== undefined) parts.push(`deal-in ${pct(a.deal_in)} → ${pct(b.deal_in)}`);
+  return parts.join(" · ");
+}
+
+function renderReview() {
+  const v = view;
+  const panel = $("#review-panel");
+  panel.hidden = !v || !v.state;
+  if (panel.hidden) return;
+  const on = judging(v);
+  $("#judge").checked = on;
+  const seatBox = document.querySelector(".review-seat-box");
+  seatBox.hidden = !(on && v.mode === "replay");
+  const sel = $("#review-seat");
+  if (!seatBox.hidden && sel.options.length !== 4) {
+    sel.replaceChildren(...[0, 1, 2, 3].map((p) => new Option(seatName(v, p), String(p))));
+  }
+  sel.value = String(reviewSeat);
+  const status = $("#review-status");
+  const current = $("#review-current");
+  const list = $("#review-list");
+  current.replaceChildren();
+  list.replaceChildren();
+  if (!on) { status.textContent = ""; return; }
+  if (!review) { status.textContent = "Reviewing…"; return; }
+  if (review.error) { status.textContent = review.error; return; }
+  const marks = visibleMarks(v);
+  status.textContent = review.running
+    ? `Reviewing… ${review.done} of ${review.total} moves checked in depth`
+    : marks.length ? "" : "No clear mistakes or brilliant moves so far.";
+  const now = v.mode === "replay" ? marks.find((m) => m.index === v.index - 1) : marks[marks.length - 1];
+  if (now) {
+    const p = document.createElement("p");
+    p.className = `mv-line mv-${now.label}`;
+    p.textContent = markText(now);
+    const c = changeLine(now);
+    if (c) {
+      const small = document.createElement("span");
+      small.className = "hint";
+      small.textContent = c;
+      p.append(document.createElement("br"), small);
+    }
+    current.appendChild(p);
+  }
+  for (const m of marks) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `mv-item mv-${m.label}`;
+    b.textContent = `${MARK_GLYPH[m.label]} Hand ${m.round + 1}, move ${m.index + 1}: ${prettyMove(m.name)}`;
+    b.title = markText(m);
+    if (v.mode === "replay") b.addEventListener("click", () => post("/api/replay/seek", { index: m.index + 1 }));
+    else b.disabled = true;
+    li.appendChild(b);
+    list.appendChild(li);
+  }
+}
+
 // --- sounds (#70) ------------------------------------------------------------------
 
 function actionSound(name) {
@@ -930,6 +1071,20 @@ async function init() {
     skipCalls = e.target.checked;
     localStorage.setItem("mjp.skipCalls", skipCalls ? "1" : "0");
     if (view) render();
+  });
+  $("#judge").addEventListener("change", (e) => {
+    const mode = view && view.mode === "replay" ? "replay" : "play";
+    judgeOn[mode] = e.target.checked;
+    localStorage.setItem(`mjp.judge.${mode}`, e.target.checked ? "1" : "0");
+    review = null;
+    if (view) { renderReview(); applyMarks(); requestReview(true); }
+  });
+  $("#review-seat").addEventListener("change", (e) => {
+    reviewSeat = Number(e.target.value);
+    review = null;
+    renderReview();
+    applyMarks();
+    requestReview(true);
   });
   document.addEventListener("keydown", onKey);
   document.addEventListener("keydown", (e) => {

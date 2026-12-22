@@ -705,35 +705,15 @@ void GameState::open_window(int kind, int p, int t, bool red) {
   window = kind;
   window_tile = t;
   window_red = red;
-  int s = TYPE_SUIT[t], w = TYPE_WEIGHT[t];
-  bool houtei = tiles_left() == 0;
-  bool suukaikan = rules.abortive_draws && kans == 4 && distinct_owners(kan_owners, kans);
+  const bool no_calls = tiles_left() == 0 ||  // houtei, or a fifth kan is impossible
+                        (rules.abortive_draws && kans == 4 && distinct_owners(kan_owners, kans));
   int comp = 0, pend = 0;
   for (int i = 1; i <= 3; i++) {
     int q = (p + i) % 4;
-    uint8_t* c = counts[q];
-    int* k = keys[q];
-    Mask m = 0;
-    c[t]++;
-    k[s] += w;
-    bool win_ = kind == W_CHANKAN_ANKAN ? (nmelds[q] == 0 && is_kokushi(c))
-                                        : is_agari(c, k, nmelds[q] == 0);
-    c[t]--;
-    k[s] -= w;
-    if (win_) {
-      comp |= 1 << q;
-      if (!furiten(q) && win_value(q, t, red, false, kind != W_DISCARD)) m |= bit(RON);
-    }
-    if (kind == W_DISCARD && !riichi[q] && !houtei && !suukaikan) {
-      int n = c[t];
-      if (n >= 2 && (present[q] & ~tbit(t))) m |= bit(PON);
-      if (n == 3 && kans < 4) m |= bit(DAIMINKAN);
-      if (q == (p + 1) % 4 && t < 27) m |= chi_mask(q, t);
-    }
-    if (m) {
-      m |= bit(PASS);
-      pend |= 1 << q;
-    }
+    bool complete = false;
+    Mask m = window_mask(kind, p, q, t, red, no_calls, complete);
+    if (complete) comp |= 1 << q;
+    if (m) pend |= 1 << q;
     call_masks[q] = m;
   }
   call_masks[p] = 0;
@@ -745,6 +725,217 @@ void GameState::open_window(int kind, int p, int t, bool red) {
   } else {
     resolve_window();
   }
+}
+
+// What seat ``q`` may do with tile ``t`` that ``p`` let go (``kind`` of window).
+Mask GameState::window_mask(int kind, int p, int q, int t, bool red, bool no_calls,
+                            bool& complete) {
+  int s = TYPE_SUIT[t], w = TYPE_WEIGHT[t];
+  uint8_t* c = counts[q];
+  int* k = keys[q];
+  Mask m = 0;
+  c[t]++;
+  k[s] += w;
+  bool win_ = kind == W_CHANKAN_ANKAN ? (nmelds[q] == 0 && is_kokushi(c))
+                                      : is_agari(c, k, nmelds[q] == 0);
+  c[t]--;
+  k[s] -= w;
+  complete = win_;
+  if (win_ && !furiten(q) && win_value(q, t, red, false, kind != W_DISCARD)) m |= bit(RON);
+  if (kind == W_DISCARD && !riichi[q] && !no_calls) {
+    int n = c[t];
+    if (n >= 2 && (present[q] & ~tbit(t))) m |= bit(PON);
+    if (n == 3 && kans < 4) m |= bit(DAIMINKAN);
+    if (q == (p + 1) % 4 && t < 27) m |= chi_mask(q, t);
+  }
+  if (m) m |= bit(PASS);
+  return m;
+}
+
+// A tenpai hand of ``size`` (3n+1) tiles for seat ``q`` from ``pool`` (codes: type * 2 +
+// red), built as a complete hand minus one tile. Returns 1 (tenpai, not furiten on q's
+// discards), 2 (tenpai but furiten: the last try) or 0 (none found); ``pick`` gets the
+// chosen pool indices, earliest first (the pool is already shuffled).
+int GameState::tenpai_draw(int q, const uint8_t* pool, int n, int size, SplitMix64& r,
+                           int* pick) {
+  int avail[34] = {0};
+  for (int i = 0; i < n; i++) avail[pool[i] >> 1]++;
+  const int groups = 4 - nmelds[q];
+  if (3 * groups + 1 != size) return 0;
+  uint8_t best[34];
+  int result = 0;
+  for (int attempt = 0; attempt < 64 && result != 1; attempt++) {
+    int a[34];
+    std::memcpy(a, avail, sizeof a);
+    uint8_t c[34] = {0};
+    bool pair = false;
+    for (int tries = 0; tries < 40 && !pair; tries++) {
+      const int t = (int)(r.next() % 34);
+      if (a[t] >= 2) {
+        a[t] -= 2;
+        c[t] += 2;
+        pair = true;
+      }
+    }
+    if (!pair) continue;
+    int made = 0;
+    for (int tries = 0; tries < 200 && made < groups; tries++) {
+      const uint64_t z = r.next();
+      const int t = (int)(z % 34);
+      if ((z >> 40) % 3 == 0) {
+        if (a[t] >= 3) {
+          a[t] -= 3;
+          c[t] += 3;
+          made++;
+        }
+      } else if (t < 27 && t % 9 <= 6 && a[t] && a[t + 1] && a[t + 2]) {
+        for (int j = 0; j < 3; j++) {
+          a[t + j]--;
+          c[t + j]++;
+        }
+        made++;
+      }
+    }
+    if (made < groups) continue;
+    int k = (int)(r.next() % (uint64_t)(size + 1));  // drop one tile
+    for (int t = 0; t < 34; t++) {
+      if (k < c[t]) {
+        c[t]--;
+        break;
+      }
+      k -= c[t];
+    }
+    int ks[4] = {0, 0, 0, 0};
+    for (int t = 0; t < 34; t++) ks[TYPE_SUIT[t]] += c[t] * TYPE_WEIGHT[t];
+    const uint64_t w = waits(c, ks, nmelds[q] == 0);
+    if (!w) continue;
+    const bool clean = !(w & discarded_types[q]);
+    if (clean || !result) {
+      std::memcpy(best, c, sizeof best);
+      result = clean ? 1 : 2;
+    }
+  }
+  if (!result) return 0;
+  int m = 0;
+  for (int i = 0; i < n && m < size; i++) {
+    const int t = pool[i] >> 1;
+    if (best[t]) {
+      best[t]--;
+      pick[m++] = i;
+    }
+  }
+  return result;
+}
+
+void GameState::redraw_hidden(int viewer, SplitMix64& r) {
+  int pos[136], np = 0;  // unseen wall positions, as reshuffle_unseen in odds.cpp
+  for (int i = live_pos; i < live_end; i++) pos[np++] = i;
+  for (int i = 122 + kans; i < 126; i++) pos[np++] = i;
+  for (int i = num_dora; i < 5; i++) pos[np++] = 126 + 2 * i;
+  for (int i = 0; i < 5; i++) pos[np++] = 127 + 2 * i;
+  uint8_t pool[136];
+  int n = 0;
+  for (int i = 0; i < np; i++) {
+    const int tid = wall[pos[i]];
+    pool[n++] = (uint8_t)((tid >> 2) * 2 + (red_index(tid) >= 0 ? 1 : 0));
+  }
+  int size[4] = {0, 0, 0, 0};
+  bool hidden[4] = {false, false, false, false}, had_drawn[4] = {false, false, false, false};
+  for (int q = 0; q < 4; q++) {
+    if (q == viewer) continue;
+    hidden[q] = true;
+    had_drawn[q] = drawn[q] >= 0;
+    for (int t = 0; t < 34; t++) {
+      const bool red = (t == 4 || t == 13 || t == 22) && ((aka[q] >> (t / 9)) & 1);
+      for (int j = 0; j < counts[q][t]; j++) pool[n++] = (uint8_t)(t * 2 + (red && j == 0));
+      size[q] += counts[q][t];
+      counts[q][t] = 0;
+    }
+    keys[q][0] = keys[q][1] = keys[q][2] = keys[q][3] = 0;
+    present[q] = 0;
+    aka[q] = 0;
+  }
+  r.shuffle(pool, n);
+  bool used[136] = {false};
+  uint8_t hand[4][14];
+  int hn[4] = {0, 0, 0, 0};
+  for (int q = 0; q < 4; q++) {  // riichi hands first: tenpai, not furiten
+    const bool declaring = riichi_declaring && phase == CALL && q == last_discarder;
+    if (!hidden[q] || !(riichi[q] || declaring)) continue;
+    const int core = had_drawn[q] ? size[q] - 1 : size[q];
+    uint8_t rest[136];
+    int idx[136], m = 0, pick[14];
+    for (int i = 0; i < n; i++)
+      if (!used[i]) {
+        rest[m] = pool[i];
+        idx[m++] = i;
+      }
+    if (tenpai_draw(q, rest, m, core, r, pick))
+      for (int j = 0; j < core; j++) {
+        used[idx[pick[j]]] = true;
+        hand[q][hn[q]++] = pool[idx[pick[j]]];
+      }
+  }
+  int cur = 0;
+  for (int q = 0; q < 4; q++) {
+    if (!hidden[q]) continue;
+    while (hn[q] < size[q]) {
+      while (used[cur]) cur++;
+      used[cur] = true;
+      hand[q][hn[q]++] = pool[cur];
+    }
+  }
+  int copy[34] = {0};
+  auto to_id = [&](int code) {
+    const int t = code >> 1;
+    if (code & 1) return RED_IDS[t / 9];
+    const int j = copy[t]++;
+    return (t == 4 || t == 13 || t == 22) ? t * 4 + 1 + j % 3 : t * 4 + j % 4;
+  };
+  int wi = 0;
+  for (int i = 0; i < n; i++)
+    if (!used[i]) wall[pos[wi++]] = (uint8_t)to_id(pool[i]);
+  for (int q = 0; q < 4; q++) {
+    if (!hidden[q]) continue;
+    for (int j = 0; j < hn[q]; j++) {
+      const int id = to_id(hand[q][j]);
+      add(q, id);
+      if (had_drawn[q] && j == hn[q] - 1) drawn[q] = id;  // the last tile dealt
+    }
+    temp_furiten[q] = riichi_furiten[q] = false;
+  }
+  if (phase == CALL) {
+    // Every call window (discard, robbing a kan) is asked again of the redealt hands, and
+    // answers they gave before are dropped: they were made with the real hands. The
+    // window is never resolved here; whoever is still to answer does so in the playout
+    // (odds.cpp holds the viewer's own last move back, so a judged viewer is pending).
+    const int p = window == W_DISCARD ? last_discarder : turn;
+    const bool no_calls = tiles_left() == 0 ||
+                          (rules.abortive_draws && kans == 4 && distinct_owners(kan_owners, kans));
+    for (int i = 1; i <= 3; i++) {
+      const int q = (p + i) % 4;
+      if (!hidden[q]) continue;
+      call_choices[q] = -1;
+      bool complete = false;
+      const Mask m = window_mask(window, p, q, window_tile, window_red, no_calls, complete);
+      completes = complete ? (completes | 1 << q) : (completes & ~(1 << q));
+      call_masks[q] = m;
+      pending = m ? (pending | 1 << q) : (pending & ~(1 << q));
+    }
+    if (!pending) {
+      // nobody is left to answer (the last answer was made with the real hands and the
+      // redealt ones cannot call): a hidden seat passes, so the window closes in a normal
+      // step and a round that ends there is recorded like any other
+      for (int i = 1; i <= 3; i++) {
+        const int q = (p + i) % 4;
+        if (!hidden[q]) continue;
+        call_masks[q] = (Mask)1 << PASS;
+        pending = 1 << q;
+        break;
+      }
+    }
+  }
+  wins.clear();
 }
 
 static inline void chi_tiles(int t, int action, int& a, int& b) {

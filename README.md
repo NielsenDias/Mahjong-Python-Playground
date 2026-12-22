@@ -134,6 +134,34 @@ dora and draws to tenpai on this wall; the wall's tiles need "Show all hands". T
 [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)
 (public domain).
 
+### Move review
+
+Tick **Judge moves** in the side panel to have one seat's moves reviewed. It is on by
+default in replays (pick the seat) and off by default while you play. Only unexpected
+moves get a mark:
+
+| Mark | Meaning |
+|---|---|
+| `??` blunder | costs more than 0.25 places of expected final placement |
+| `?` mistake | costs 0.10–0.25 places |
+| `!!` brilliant | beats the move a strong player would usually make, which the network rated under 10 % |
+
+Ordinary moves stay unmarked. The review panel lists the marked moves (click one to jump
+the replay there) and shows the better move, with the change in expected placement and in
+win and deal-in chance.
+
+How it judges: the behaviour-cloning network (trained on Tenhou Houou games, shipped in
+numpy) screens every decision. Where you played something it rated under 20 %, your move
+and its top two are played out 512 times (192 on the website) by bots in the C++ core.
+The playouts start from **your point of view**: the other hands and the wall are redealt
+every time, riichi hands stay tenpai and not furiten, and every candidate is played on the
+same redeals. A mark needs the difference to be clear of the noise (two standard errors).
+So a move is judged on what you could know, never on the luck that followed. Moves the
+network itself rates 20 % or more are never called mistakes: the playout bots are weaker
+than strong players and may not follow up a good plan (a pon for all triplets, say).
+
+A full hanchan takes about a minute per seat in the app and on the website.
+
 ### Website
 
 <https://nielsendias.github.io/mahjong-playground/> runs the same GUI entirely in the browser: Python through
@@ -143,8 +171,8 @@ a few seconds.
 
 | On the website | Only in the downloaded app |
 |---|---|
-| Playing against every Elo World bot, replays, custom hands, log export | network seats (Mortal, behaviour cloning and PPO checkpoints) |
-| Win odds and wall favour (split over up to 3 browser workers) | head-to-head Elo World tables, running tournaments |
+| Playing against every Elo World bot and the Houou behaviour-cloning network, replays, custom hands, log export | Mortal and your own checkpoints as seats |
+| Win odds, wall favour and move review (split over up to 3 browser workers) | head-to-head Elo World tables, running tournaments |
 | Analyze tab: pasted walls and logs, Tenhou links (complete walls from the shuffle seed) | Riichi City by ID: the site shows a short guide for getting the log from CityLogs instead |
 | Elo World results from a snapshot (`site/data/eloworld.json`) | training, benchmarks, the C++ speed |
 
