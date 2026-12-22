@@ -74,3 +74,58 @@ def test_bc_seat_in_catalog():
     e = seats["bc-houou"]
     assert e["label"] == "Network: Houou behaviour cloning"
     assert e["group"] == "Networks" and e["available"]
+
+
+def _labelled_copy(path, label, desc):
+    from mahjong_playground.train.numpy_net import BC_HOUOU
+
+    with np.load(BC_HOUOU) as z:
+        arrays = {k: z[k] for k in z.files}
+    np.savez_compressed(path, **arrays, cfg_label=label, cfg_desc=desc)
+
+
+def test_net_seat_plays_from_an_npz_file():
+    from mahjong_playground.arena.registry import make
+    from mahjong_playground.train.numpy_net import BC_HOUOU, NumpyPolicyAgent
+
+    agent = make(f"net:{BC_HOUOU}", 0)
+    assert isinstance(agent, NumpyPolicyAgent) and agent.name == f"net:{BC_HOUOU}"
+    table = Table([agent, RandomAgent(seed=1), RandomAgent(seed=2), RandomAgent(seed=3)], seed=4)
+    table.play()
+    assert table.game.over
+
+
+def test_packaged_nets_are_seats_even_on_the_website(tmp_path, monkeypatch):
+    from mahjong_playground.train import numpy_net
+
+    _labelled_copy(tmp_path / "shape-mid.npz", "Small net: shape-mid", "Learned from a teacher")
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
+    monkeypatch.setattr("sys.platform", "emscripten")
+    seats = {e["name"]: e for e in seat_catalog([], {"net:shape-mid": 1600})}
+    e = seats["net:shape-mid"]
+    assert e["available"] and e["note"] == ""
+    assert e["label"] == "Small net: shape-mid"
+    assert "Learned from a teacher" in e["long"]
+    assert e["elo"] == 1600
+    from mahjong_playground.arena.registry import make
+
+    assert make("net:shape-mid").name == "net:shape-mid"
+
+
+def test_unrated_packaged_nets_are_listed_too(tmp_path, monkeypatch):
+    from mahjong_playground.train import numpy_net
+
+    _labelled_copy(tmp_path / "rookie.npz", "Small net: rookie", "x")
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
+    assert "net:rookie" in {e["name"] for e in seat_catalog([], {})}
+
+
+def test_tournaments_take_net_seats_and_the_nets_selector(tmp_path, monkeypatch):
+    from mahjong_playground.arena.registry import resolve
+    from mahjong_playground.train import numpy_net
+
+    for n in ("a-net", "b-net"):
+        _labelled_copy(tmp_path / f"{n}.npz", n, "")
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
+    assert resolve("heuristic,nets") == ["heuristic", "net:a-net", "net:b-net"]
+    assert resolve("net:x.npz") == ["net:x.npz"]

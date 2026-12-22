@@ -18,6 +18,7 @@ from ..agents import Agent
 from ..encode import NUM_PLANES, ORACLE_PLANES, Encoder
 
 BC_HOUOU = Path(__file__).with_name("bc_houou.npz")
+NETS_DIR = Path(__file__).with_name("nets")  # packaged small networks: seats ``net:NAME``
 NEG = -1e9
 
 
@@ -114,3 +115,35 @@ class NumpyPolicyAgent(Agent):
         self.last_info = {"value": round(float(v[0]), 3),
                           "policy": [[int(i), round(float(p[i]), 3)] for i in top]}  # fmt: skip
         return int(np.argmax(p))
+
+
+def net_path(name: str) -> Path:
+    """``net:NAME`` -> the packaged ``nets/NAME.npz``; a name with a slash or ending in
+    ``.npz`` is a file path."""
+    if name.endswith(".npz") or "/" in name:
+        return Path(name)
+    return NETS_DIR / f"{name}.npz"
+
+
+def packaged_nets() -> list[str]:
+    """Seat names (``net:NAME``) of the packaged small networks."""
+    return [f"net:{p.stem}" for p in sorted(Path(NETS_DIR).glob("*.npz"))]
+
+
+def net_meta(name: str) -> dict:
+    """``{"label", "desc"}`` stored with a network (``export_npz --label/--desc``)."""
+    with np.load(net_path(name)) as z:
+        return {k: str(z[f"cfg_{k}"]) if f"cfg_{k}" in z.files else "" for k in ("label", "desc")}
+
+
+_LOADED: dict[str, NumpyPolicy] = {}
+
+
+def net_agent(name: str) -> NumpyPolicyAgent:
+    """A seat played by the numpy network ``name`` (see :func:`net_path`)."""
+    path = str(net_path(name))
+    if path not in _LOADED:
+        _LOADED[path] = NumpyPolicy.load(path)
+    agent = NumpyPolicyAgent(_LOADED[path])
+    agent.name = f"net:{name}"
+    return agent
