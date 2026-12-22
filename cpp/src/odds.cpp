@@ -12,10 +12,14 @@
 // other concealed hand and the unseen wall are redealt per playout, riichi hands kept
 // tenpai and not furiten (GameState::redraw_hidden). Each playout then draws from its own
 // stream, seeded by (seed, playout index), so two positions with the same seed are paired
-// playout by playout (move review compares candidate moves this way).
+// playout by playout (move review compares candidate moves this way). The last action
+// (the viewer's own move: the candidate being judged) is held back and played after the
+// redraw, so every other seat's options and answers come from the redealt hands. A last
+// action by another seat is part of the position and applied before the redraw.
 #include "odds.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <stdexcept>
 #include <thread>
 
@@ -59,7 +63,8 @@ int choose(GameState& st, int p, SplitMix64& rng, double eps) {
 }
 
 void run(const Game& start, int first, int n, uint64_t seed, uint64_t user_seed, bool reshuffle,
-         double eps, bool full_game, int viewer, int ranks_of, uint8_t* ranks, Acc& acc) {
+         double eps, bool full_game, int viewer, int held, int ranks_of, uint8_t* ranks,
+         Acc& acc) {
   SplitMix64 shared(seed);
   int buf[4];
   for (int s = 0; s < n; s++) {
@@ -75,10 +80,19 @@ void run(const Game& start, int first, int n, uint64_t seed, uint64_t user_seed,
     const size_t h0 = g.history.size();
     int before[4];
     for (int q = 0; q < 4; q++) before[q] = g.scores[q];
+    int next = held;
     while (!g.over) {
-      g.state.to_act(buf);
-      const int p = buf[0];
-      const bool ended = g.step(p, choose(g.state, p, rng, eps), false);
+      int p, a;
+      if (next >= 0) {
+        p = next >> 7;
+        a = next & 127;
+        next = -1;
+      } else {
+        g.state.to_act(buf);
+        p = buf[0];
+        a = choose(g.state, p, rng, eps);
+      }
+      const bool ended = g.step(p, a, false);
       if (ended && g.history.size() == h0 + 1) {
         const RoundResult& r = g.history.back().result;
         if (is_win_kind(r.kind)) {
@@ -117,11 +131,19 @@ OddsResult odds(const Rules& rules, const uint8_t* wall, int round_wind, int dea
   g.sticks = sticks;
   for (int q = 0; q < 4; q++) g.scores[q] = scores[q];
   g.state.new_round(wall, dealer, round_wind, scores, honba, sticks);
-  for (int i = 0; i < nactions; i++) {
+  // only the viewer's own last move is held (another seat's move is part of the position)
+  const int held = viewer >= 0 && viewer < 4 && nactions > 0 && (actions[nactions - 1] >> 7) == viewer
+                       ? actions[nactions - 1]
+                       : -1;
+  for (int i = 0; i < nactions - (held >= 0 ? 1 : 0); i++) {
     const int p = actions[i] >> 7, a = actions[i] & 127;
     if (g.over || g.state.phase == ROUND_END)
       throw std::invalid_argument("actions run past the end of the round");
     if (g.step(p, a, true)) throw std::invalid_argument("actions end the round");
+  }
+  if (held >= 0) {  // check the held move now, on the real position
+    Game probe = g;
+    probe.step(held >> 7, held & 127, true);
   }
 #ifdef __EMSCRIPTEN__
   threads = 1;  // no threads in the browser build (#129)
@@ -135,18 +157,27 @@ OddsResult odds(const Rules& rules, const uint8_t* wall, int round_wind, int dea
     ranks->assign(n, 0);
     rk = ranks->data();
   }
+  std::vector<std::exception_ptr> errors(threads);
+  auto guarded = [&](int t, int first, int k, uint64_t sd) {
+    try {  // an exception must not leave a std::thread (it would abort the process)
+      run(g, first, k, sd, seed, reshuffle, eps, full_game, viewer, held, ranks_of, rk, accs[t]);
+    } catch (...) {
+      errors[t] = std::current_exception();
+    }
+  };
   int first = 0;
   for (int t = 0; t < threads; t++) {
     const int k = per + (t < extra ? 1 : 0);
     const uint64_t sd = seed * 0x9E3779B97F4A7C15ULL + (uint64_t)t * 0xBF58476D1CE4E5B9ULL;
     if (t == threads - 1)
-      run(g, first, k, sd, seed, reshuffle, eps, full_game, viewer, ranks_of, rk, accs[t]);
+      guarded(t, first, k, sd);
     else
-      pool.emplace_back(run, std::cref(g), first, k, sd, seed, reshuffle, eps, full_game, viewer,
-                        ranks_of, rk, std::ref(accs[t]));
+      pool.emplace_back(guarded, t, first, k, sd);
     first += k;
   }
   for (auto& th : pool) th.join();
+  for (auto& e : errors)
+    if (e) std::rethrow_exception(e);
   Acc tot;
   for (const Acc& a : accs) {
     tot.n += a.n;

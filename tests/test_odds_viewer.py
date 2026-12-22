@@ -156,3 +156,102 @@ def test_paired_ranks():
         assert sa["wall"] == sb["wall"]
         found += 1
     assert found
+
+
+# --- call windows in viewer mode (final review of the move review) ----------------------
+
+_SETUP = """
+from mahjong_playground.game import Game
+from mahjong_playground.config import RuleConfig
+from mahjong_playground.testing import make_wall
+from mahjong_playground.actions import PON, PASS, SELF_KAN
+from mahjong_playground.engine import CALL
+from mahjong_playground import odds
+acts = []
+def st(g, p, a):
+    assert g.legal_actions(p) >> a & 1, (p, a)
+    g.step(p, a)
+    acts.append(p << 7 | a)
+"""
+
+
+def _isolated(code: str) -> None:
+    """Run ``code`` in a fresh interpreter: a crash in the core must fail the test, not
+    kill pytest."""
+    import subprocess
+    import sys
+
+    r = subprocess.run([sys.executable, "-c", _SETUP + code], capture_output=True, text=True,
+                       timeout=300)  # fmt: skip
+    assert r.returncode == 0, (r.returncode, r.stderr[-2000:])
+
+
+def test_robbing_a_kan_uses_the_redealt_hands():
+    # seat 1 adds the 4th 5m to its pon; seat 2 really waits on 5m (chankan only)
+    _isolated("""
+w = make_wall(hands=["3m5m22p9p11s9s34567z", "55m147p258s369s22z", "46m123p678p789s11z"],
+              draws="7z4z4z4z5m", seed=3)
+g = Game(RuleConfig(), seed=0, first_wall=w)
+def passall():
+    while g.state.phase == CALL:
+        st(g, g.to_act()[0], PASS)
+st(g, 0, 4); st(g, 1, PON); st(g, 1, 28); passall()
+st(g, 2, 30); passall(); st(g, 3, 30); passall(); st(g, 0, 33); passall()
+pos = odds.position(g, acts)
+pos["actions"] = pos["actions"] + [1 << 7 | (SELF_KAN + 4)]
+for threads in (1, 4):
+    r = odds.compute(pos, n=64, seed=1, viewer=1, want_ranks=True, threads=threads)
+    assert len(r["ranks"]) == 64
+""")
+
+
+def test_answers_given_before_the_judged_seat_are_redone():
+    # seat 0 discards 5m, seat 1 answers pon, seat 2 (judged) passes, seat 3 still pending
+    _isolated("""
+w = make_wall(hands=["5m1z1z2z2z3z3z4z4z5z5z6z6z", "55m147p258s369s77z",
+                     "46m123p456p789p99s", "46m123s456s789s99p"], draws="7z", seed=3)
+g = Game(RuleConfig(), seed=0, first_wall=w)
+st(g, 0, 4); st(g, 1, PON); st(g, 2, PASS)
+pos = odds.position(g, acts)
+for threads in (1, 4):
+    r = odds.compute(pos, n=256, seed=1, viewer=2, want_ranks=True, threads=threads)
+    assert len(r["ranks"]) == 256
+""")
+
+
+def test_a_window_nobody_is_left_to_answer_still_closes():
+    # the last answer is another seat's; after the redraw maybe no hidden seat can call
+    _isolated("""
+w = make_wall(hands=["5m1z1z2z2z3z3z4z4z5z5z6z6z", "55m147p258s369s77z",
+                     "46m123p456p789p99s", "46m123s456s789s99p"], draws="7z", seed=3)
+g = Game(RuleConfig(), seed=0, first_wall=w)
+st(g, 0, 4); st(g, 1, PON); st(g, 2, PASS)
+pos = odds.position(g, acts)
+for viewer in (0, 4):
+    for threads in (1, 4):
+        r = odds.compute(pos, n=256, seed=1, viewer=viewer, threads=threads)
+        assert abs(sum(r["avg_rank"]) - 10) < 1e-9
+""")
+
+
+def test_riichi_being_declared_counts_as_riichi():
+    for seed in range(300):
+        table = Table([HeuristicAgent() for _ in range(4)], seed=seed)
+        start = 0
+        while not table.game.over:
+            g = table.game
+            st = g.state
+            if st.phase == CALL and st.riichi_declaring and st.last_discarder != 0:
+                q = st.last_discarder
+                pos = odds.position(g, list(table.log.actions[start:]))
+                for s in range(30):
+                    c = _sample(pos, 0, s)["counts"][q]
+                    assert shanten(c, melds_needed=4 - len(st.melds[q])) == 0, (seed, s)
+                    for t in waits(c, closed=not st.melds[q]):
+                        assert not st.discarded_types[q] >> t & 1
+                return
+            n_hist = len(g.history)
+            table.step()
+            if len(g.history) != n_hist:
+                start = len(table.log.actions)
+    raise AssertionError("no riichi call window found")

@@ -860,7 +860,8 @@ void GameState::redraw_hidden(int viewer, SplitMix64& r) {
   uint8_t hand[4][14];
   int hn[4] = {0, 0, 0, 0};
   for (int q = 0; q < 4; q++) {  // riichi hands first: tenpai, not furiten
-    if (!hidden[q] || !riichi[q]) continue;
+    const bool declaring = riichi_declaring && phase == CALL && q == last_discarder;
+    if (!hidden[q] || !(riichi[q] || declaring)) continue;
     const int core = had_drawn[q] ? size[q] - 1 : size[q];
     uint8_t rest[136];
     int idx[136], m = 0, pick[14];
@@ -903,20 +904,36 @@ void GameState::redraw_hidden(int viewer, SplitMix64& r) {
     }
     temp_furiten[q] = riichi_furiten[q] = false;
   }
-  if (phase == CALL && window == W_DISCARD) {  // calls the redealt hands can make
-    const int p = last_discarder;
+  if (phase == CALL) {
+    // Every call window (discard, robbing a kan) is asked again of the redealt hands, and
+    // answers they gave before are dropped: they were made with the real hands. The
+    // window is never resolved here; whoever is still to answer does so in the playout
+    // (odds.cpp holds the viewer's own last move back, so a judged viewer is pending).
+    const int p = window == W_DISCARD ? last_discarder : turn;
     const bool no_calls = tiles_left() == 0 ||
                           (rules.abortive_draws && kans == 4 && distinct_owners(kan_owners, kans));
     for (int i = 1; i <= 3; i++) {
       const int q = (p + i) % 4;
-      if (!hidden[q] || call_choices[q] != -1) continue;
+      if (!hidden[q]) continue;
+      call_choices[q] = -1;
       bool complete = false;
-      const Mask m = window_mask(W_DISCARD, p, q, window_tile, window_red, no_calls, complete);
+      const Mask m = window_mask(window, p, q, window_tile, window_red, no_calls, complete);
       completes = complete ? (completes | 1 << q) : (completes & ~(1 << q));
       call_masks[q] = m;
       pending = m ? (pending | 1 << q) : (pending & ~(1 << q));
     }
-    if (!pending) resolve_window();
+    if (!pending) {
+      // nobody is left to answer (the last answer was made with the real hands and the
+      // redealt ones cannot call): a hidden seat passes, so the window closes in a normal
+      // step and a round that ends there is recorded like any other
+      for (int i = 1; i <= 3; i++) {
+        const int q = (p + i) % 4;
+        if (!hidden[q]) continue;
+        call_masks[q] = (Mask)1 << PASS;
+        pending = 1 << q;
+        break;
+      }
+    }
   }
   wins.clear();
 }

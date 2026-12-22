@@ -128,3 +128,34 @@ def test_review_job_labels_a_discard():
     assert out["label"] in (None, "mistake", "blunder", "brilliant")
     assert set(out["values"]) == set(d["job"]["candidates"])
     assert out["better"] is None or out["better"] in d["job"]["candidates"]
+
+
+def test_scripted_game_values_the_candidate_not_the_log():
+    """An imported game's next round is scripted; a candidate that ends the round must be
+    valued from its own result, not from the log's next round."""
+    xml = (MJLOG / "2026122000gm-00a9-0000-40448f13.xml").read_text()
+    gl = import_mjlog(xml).log
+    gl.rounds[1]["scores"] = [1, 2, 3, 4]  # the log's next round, poisoned
+    g = gl.new_game()
+    for i, x in enumerate(gl.actions):
+        p, a = x >> 7, x & 127
+        mask = g.legal_actions(p)
+        if a in (TSUMO, RON) and mask & (mask - 1):
+            after, ended = review._play_candidate(gl, p, i, a)[::2]
+            assert ended
+            assert after.scores != [1, 2, 3, 4]
+            assert sum(after.scores) + 1000 * after.sticks == 100000
+            return
+        if g.step(p, a) is not None:
+            break
+    pytest.skip("first round has no win decision")
+
+
+def test_website_screening_is_cached(monkeypatch):
+    gl = _bot_log()
+    calls = []
+    real = review.screen
+    monkeypatch.setattr(review, "screen", lambda *a, **k: calls.append(1) or real(*a, **k))
+    a = review.review_jobs(gl, 0)
+    b = review.review_jobs(gl, 0)
+    assert len(calls) == 1 and a == b

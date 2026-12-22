@@ -132,10 +132,11 @@ def make_job(gl: GameLog, seat: int, index: int, cands, probs, n: int = N_APP) -
     return _job(gl.to_dict(), gl, seat, index, cands, probs, n)
 
 
-def _value(gl: GameLog, seat: int, index: int, cand: int, n: int, seed: int,
-           threads: int) -> dict:  # fmt: skip
-    """``{"ranks": [...], "win", "deal_in"}`` of ``seat`` after playing ``cand``."""
-    from .. import native, odds
+def _play_candidate(gl: GameLog, seat: int, index: int, cand: int):
+    """``(game after cand, position before it, round ended)``. An imported game's later
+    rounds are scripted from the log; they are dropped first, so a candidate that ends the
+    round moves on from its own result, by the rules."""
+    from .. import odds
 
     g = gl.new_game()
     start = 0
@@ -143,12 +144,22 @@ def _value(gl: GameLog, seat: int, index: int, cand: int, n: int, seed: int,
         if g.step(x >> 7, x & 127) is not None:
             start = i + 1
     before = odds.position(g, gl.actions[start:index])
+    g.rounds = None
     n_hist = len(g.history)
     g.step(seat, cand)
+    return g, before, len(g.history) != n_hist
+
+
+def _value(gl: GameLog, seat: int, index: int, cand: int, n: int, seed: int,
+           threads: int) -> dict:  # fmt: skip
+    """``{"ranks": [...], "win", "deal_in"}`` of ``seat`` after playing ``cand``."""
+    from .. import native, odds
+
+    g, before, ended = _play_candidate(gl, seat, index, cand)
     if g.over:  # the game ends here: the placement is known
         rank = g.ranking.index(seat) + 1
         return {"ranks": [rank] * n, "win": None, "deal_in": None}
-    if len(g.history) == n_hist:  # the round goes on
+    if not ended:  # the round goes on (the core holds cand back until it has redealt)
         pos = dict(before, actions=[*before["actions"], pack(seat, cand)])
         r = odds.compute(pos, n=n, seed=seed, viewer=seat, want_ranks=True, threads=threads)
         return {"ranks": r["ranks"], "win": r["win"][seat], "deal_in": r["deal_in"][seat]}
@@ -230,12 +241,21 @@ def review_task(job: dict, threads: int = 1) -> dict:
     return {"id": job["id"], "mark": mark(job["decision"], r) if r["label"] else None}
 
 
+_JOBS_CACHE: list = [None, None]  # (key, answer) of the last review_jobs call
+
+
 def review_jobs(gl: GameLog, seat: int, upto: int | None = None, n: int = N_WEB) -> dict:
-    """The website's half: the jobs only; its odds workers run them (``review_task``)."""
+    """The website's half: the jobs only; its odds workers run them (``review_task``).
+    The last answer is kept: the page asks every 1.5 s and screening a whole game takes
+    the game worker ~0.25 s."""
     from ..train.numpy_net import shared
 
-    jobs = [d["job"] for d in screen(gl, seat, shared(), upto, n) if d["job"]]
-    return {"key": game_key(gl), "seat": seat, "total": len(jobs), "jobs": jobs, "marks": []}
+    key = (game_key(gl), seat, len(gl.actions) if upto is None else upto, n)
+    if _JOBS_CACHE[0] != key:
+        jobs = [d["job"] for d in screen(gl, seat, shared(), upto, n) if d["job"]]
+        _JOBS_CACHE[:] = [key, {"key": key[0], "seat": seat, "total": len(jobs),
+                                "jobs": jobs, "marks": []}]  # fmt: skip
+    return _JOBS_CACHE[1]
 
 
 class Reviewer:
