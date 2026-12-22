@@ -26,7 +26,7 @@ from dataclasses import replace
 
 from .. import favour, odds
 from ..config import DEFAULT_RULES
-from ..importers import ImportError_, import_mjlog, import_tenhou6
+from ..importers import ImportError_, import_majsoul, import_mjlog, import_tenhou6
 from ..importers.fetch import fetch_record, parse_ref
 from ..importers.mjai import import_mjai
 from ..importers.paishan import MAJSOUL_VERIFIED, parse_wall_text
@@ -79,10 +79,12 @@ def _detect(text: str, opts: dict) -> tuple[str, list]:
                 raise ValueError("a wall is a list of the 136 tile ids 0..135, each once")
             return "engine-wall", [(v, True)]
         vals = v
+    if vals and all(isinstance(x, dict) and x.get("format") == "majsoul-raw" for x in vals):
+        return "majsoul", vals
     if any(isinstance(x, dict) and str(x.get("format", "")).startswith("majsoul-")
            for x in vals):  # fmt: skip
-        raise ValueError("this is a Mahjong Soul record saved by the userscript: reading these "
-                         "is not supported yet (coming soon)")  # fmt: skip
+        raise ValueError("this Mahjong Soul file is not one the userscript saves; save the "
+                         "replay again with the current userscript")  # fmt: skip
     if vals and all(isinstance(x, dict) and isinstance(x.get("log"), list) for x in vals):
         return "tenhou6", vals
     if len(vals) == 1 and isinstance(vals[0], dict) and isinstance(vals[0].get("actions"), list):
@@ -105,6 +107,9 @@ def _load(fmt: str, item, ref: str = "") -> tuple[GameLog, list[str] | None, lis
         if fmt == "mjlog":
             r = import_mjlog(item, ref=ref)
             return r.log, r.names, r.known, f"Tenhou {ref}" if ref else "Tenhou game"
+        if fmt == "majsoul":
+            r = import_majsoul(item)
+            return r.log, r.names, r.known, "Mahjong Soul game"
         if fmt == "tenhou6":
             r = import_tenhou6(item)
             title = item.get("title") or item.get("ref") or ""

@@ -25,7 +25,7 @@ def _log(seed):
 
 def test_wall_string_gives_four_seats():
     r = analyze(to_paishan(wall_for_seed(3), 0))
-    assert r["kind"] == "wall" and r["format"] == "majsoul-wall" and not r["verified_order"]
+    assert r["kind"] == "wall" and r["format"] == "majsoul-wall" and r["verified_order"]
     rnd = r["games"][0]["rounds"][0]
     assert rnd["known"] == 136 and len(rnd["seats"]) == 4 and rnd["result"] is None
     assert all(len(s["hand"]) >= 13 for s in rnd["seats"])  # decoded hands, to check by eye
@@ -225,12 +225,25 @@ def test_replay_loads_a_tenhou_link_and_an_mjlog(monkeypatch):
         s.load_replay({"text": MS_LINK})
 
 
-@pytest.mark.parametrize("fmt", ["majsoul-raw", "majsoul-record"])
-def test_majsoul_record_file_is_recognised(fmt):
-    # the userscript's saved file: say what it is until the record importer lands (#129)
-    rec = json.dumps({"format": fmt, "uuid": "x", "response": ""})
-    with pytest.raises(ValueError, match="Mahjong Soul record"):
+MS_FILE = Path(__file__).parent / "data/majsoul/east_overtime.json"
+
+
+def test_majsoul_userscript_file_is_analysed():
+    r = analyze(MS_FILE.read_text())
+    assert r["kind"] == "games" and r["format"] == "majsoul"
+    assert len(r["games"][0]["rounds"]) == 5
+
+
+def test_unknown_majsoul_file_is_named():
+    rec = json.dumps({"format": "majsoul-other", "uuid": "x"})
+    with pytest.raises(ValueError, match="Mahjong Soul"):
         analyze(rec)
+
+
+def test_replay_opens_a_majsoul_file():
+    s = server.Session()
+    s.load_replay(json.loads(MS_FILE.read_text()))
+    assert len(s.replay["log"].rounds) == 5
 
 
 def test_majsoul_userscript_is_offered():

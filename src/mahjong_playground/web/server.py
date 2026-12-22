@@ -451,7 +451,8 @@ class Session:
     def load_replay(self, log: dict | list) -> None:
         """A playground log, a tenhou.net/6 record, mjai (an event list, or
         ``{"mjai": "<JSON lines>"}``), Tenhou mjlog XML (``{"mjlog": "<xml>"}``), or
-        ``{"text": "<a game link or ID>"}`` (fetched, #129)."""
+        ``{"text": "<a game link or ID>"}`` (fetched, #129), or a Mahjong Soul file saved by the
+        userscript (``{"format": "majsoul-raw", ...}``)."""
         from ..importers import import_mjlog
 
         ref = ""
@@ -465,6 +466,11 @@ class Session:
             fmt, text = _fetch(got)
             ref = got.id
             log = {"mjlog": text} if fmt == "mjlog" else json.loads(text)
+        if isinstance(log, dict) and log.get("format") == "majsoul-raw":
+            from ..importers import import_majsoul
+
+            self.replay = {"log": import_majsoul(log).log, "index": 0}
+            return
         if isinstance(log, dict) and isinstance(log.get("mjlog"), str):
             self.replay = {"log": import_mjlog(log["mjlog"], ref=ref).log, "index": 0}
             return

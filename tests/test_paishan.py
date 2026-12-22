@@ -38,9 +38,14 @@ def test_dead_wall_positions():
     s = to_paishan(wall_for_seed(5), 0)
     dead = _split(s)[122:]
     wall, _ = parse_wall_text(s, "majsoul", 0)
-    assert wall[126] >> 2 == parse_tiles(dead[8])[0] >> 2  # first dora indicator
-    assert wall[127] >> 2 == parse_tiles(dead[9])[0] >> 2  # first ura indicator
-    assert wall[122] >> 2 == parse_tiles(dead[12])[0] >> 2  # first rinshan
+    # checked on a real record (tests/test_majsoul.py): indicators at 131, 129, ...,
+    # each ura just before its indicator, the first kan replacement the last tile
+    assert wall[126] >> 2 == parse_tiles(dead[9])[0] >> 2  # first dora indicator
+    assert wall[127] >> 2 == parse_tiles(dead[8])[0] >> 2  # first ura indicator
+    assert wall[128] >> 2 == parse_tiles(dead[7])[0] >> 2  # second dora indicator
+    assert wall[122] >> 2 == parse_tiles(dead[13])[0] >> 2  # first rinshan
+    assert [wall[i] >> 2 for i in (123, 124, 125)] == [parse_tiles(dead[k])[0] >> 2
+                                                       for k in (12, 11, 10)]  # fmt: skip
 
 
 def test_engine_order_is_taken_as_is():

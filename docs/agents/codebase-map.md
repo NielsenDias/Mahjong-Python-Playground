@@ -107,7 +107,8 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | `importers/tenhou_wall.py` | Tenhou's shuffle: MT19937 + SHA-512 → `yama` per round (`seed_walls`), `yama_to_engine` layout, `RINSHAN_ORDER` |
 | `importers/fetch.py` | `parse_ref` (Tenhou / Riichi City / Mahjong Soul links and IDs), `fetch_record` (tenhou.net mjlog, CityLogs), `MAJSOUL_HELP` (userscript instead) |
 | `importers/mjai.py` | mjai event logs → `GameLog` (used by BC) |
-| `importers/paishan.py` | 136-tile wall strings (Mahjong Soul `paishan` order, unverified, or engine order) → engine wall; `to_paishan` inverse |
+| `importers/paishan.py` | 136-tile wall strings (Mahjong Soul `paishan` order, checked on a real record, or engine order) → engine wall; `to_paishan` inverse |
+| `importers/majsoul.py` | Mahjong Soul files saved by the userscript (`majsoul-raw`): small protobuf decoder, hash check of each round's wall, conversion to tenhou.net/6 with complete walls |
 | `importers/__main__.py` | CLI `mahjong-import` |
 | `exporters/tenhou6.py` | `export_tenhou6(log)`: `GameLog` → tenhou.net/6 JSON (completed rounds only); round-trips through `importers/tenhou6.py` |
 | `mjai.py` | `MjaiWriter`, `export_log`, `MjaiAgent` (seat any mjai bot: feeds visible events, maps reactions back to actions; `mortal_action` maps Mortal's 46 Q-value slots to our actions for `last_info`) |
