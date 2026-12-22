@@ -180,7 +180,7 @@ def test_networks_deduplicated_and_described(tmp_path):
     ck.write_bytes(b"x")
     name = f"ckpt:{ck}"
     cat = seats.seat_catalog([name], {name: 1700, "random": 1100})
-    nets = [e for e in cat if e["group"] == "Networks"]
+    nets = [e for e in cat if e["group"] == "Networks" and e["name"] != seats.BC_HOUOU]
     assert [e["name"] for e in nets] == [name]
     assert str(ck) in nets[0]["long"]
 
@@ -190,7 +190,11 @@ def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
     w = tmp_path / "mortal3.pth"
     w.write_bytes(b"x")
     monkeypatch.delenv("MORTAL_DIR", raising=False)
-    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], {}) if e["group"] == "Networks"]
+    (e,) = [
+        e
+        for e in seats.seat_catalog([f"mortal:{w}"], {})
+        if e["group"] == "Networks" and e["name"] != seats.BC_HOUOU
+    ]
     assert e["available"] is False and "MORTAL_DIR" in e["reason"]
 
 
@@ -204,7 +208,11 @@ def test_mortal_found_next_to_its_weights_without_env(monkeypatch, tmp_path):
     mortal.mkdir(parents=True)
     (mortal / "libriichi.so").write_bytes(b"")
     monkeypatch.delenv("MORTAL_DIR", raising=False)
-    (e,) = [e for e in seats.seat_catalog([f"mortal:{w}"], {}) if e["group"] == "Networks"]
+    (e,) = [
+        e
+        for e in seats.seat_catalog([f"mortal:{w}"], {})
+        if e["group"] == "Networks" and e["name"] != seats.BC_HOUOU
+    ]
     assert e["available"] is True, e["reason"]
     from mahjong_playground.mjai_bots import find_mortal_dir
 
@@ -212,7 +220,11 @@ def test_mortal_found_next_to_its_weights_without_env(monkeypatch, tmp_path):
 
 
 def test_missing_network_file_unavailable():
-    (e,) = [e for e in seats.seat_catalog(["ckpt:/nope/best.pt"], {}) if e["group"] == "Networks"]
+    (e,) = [
+        e
+        for e in seats.seat_catalog(["ckpt:/nope/best.pt"], {})
+        if e["group"] == "Networks" and e["name"] != seats.BC_HOUOU
+    ]
     assert e["available"] is False and "not found" in e["reason"]
 
 
