@@ -470,7 +470,7 @@ def test_view_for_a_given_seat():
 
 
 def test_static_paths_are_relative():
-    # the website lives under /Mahjong-Python-Playground/: absolute paths break there (#129)
+    # the website lives under /mahjong-playground/: absolute paths break there (#129)
     from pathlib import Path
 
     static = Path(server.__file__).parent / "static"

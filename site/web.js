@@ -9,7 +9,7 @@
 // In Node (site/web.test.mjs) this file exports its pure parts instead of starting.
 
 const PlaygroundWebCore = (() => {
-  const REPO = "https://github.com/NielsenDias/Mahjong-Python-Playground";
+  const REPO = "https://github.com/NielsenDias/mahjong-playground";
   const FIELDS = ["win", "first", "deal_in", "avg_rank"];
 
   // n-weighted merge of odds_job() answers (web/odds_job.py merge_odds)

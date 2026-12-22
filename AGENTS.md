@@ -1,4 +1,4 @@
-# Agent guide: Mahjong Python Playground
+# Agent guide: Mahjong Playground
 
 Start here. This file orients a coding agent in a few minutes; the linked docs go deeper.
 Keep it current: when you change something it describes, update it in the same PR.
@@ -7,7 +7,7 @@ Keep it current: when you change something it describes, update it in the same P
 
 A fast **4-player Riichi mahjong engine** for training neural networks by self-play and
 adversarial play, also playable by humans in a local web GUI. Owner: NielsenDias
-(GitHub `NielsenDias/Mahjong-Python-Playground`).
+(GitHub `NielsenDias/mahjong-playground`).
 
 **Speed is the top requirement** (the engine feeds RL training). Every engine change is
 benchmarked. The Python engine is the readable reference; a C++ core (`cpp/`, nanobind)
@@ -58,7 +58,7 @@ mahjong-eloworld --list                 # registered bots
 CI (`.github/workflows/ci.yml`): ruff; the website's JS tests; pytest + slow + bench smoke on Python 3.11–3.13;
 a native job that builds the C++ wheel, runs parity, slow parity, and `tests/test_train.py`
 with CPU torch. `.github/workflows/pages.yml` builds the website (core wheel for Pyodide,
-Node smoke test) and publishes it to https://nielsendias.github.io/Mahjong-Python-Playground/ on every push to `main`.
+Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playground/ on every push to `main`.
 
 ## Invariants (do not break)
 

@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Mahjong Playground: save Mahjong Soul replays
-// @namespace    https://github.com/NielsenDias/Mahjong-Python-Playground
+// @namespace    https://github.com/NielsenDias/mahjong-playground
 // @version      1.0
 // @description  When you open a replay, saves the game record (with the full wall) as a file for the Mahjong Playground's Analyze tab.
 // @match        https://mahjongsoul.game.yo-star.com/*
