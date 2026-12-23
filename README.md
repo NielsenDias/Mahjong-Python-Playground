@@ -381,7 +381,16 @@ Elo World gets a spread of small networks, all run in numpy (seats `net:NAME`, f
 `scripts/networks.sh` and `scripts/networks-houou.sh` run the whole pipeline, resumable,
 as `systemd-run --user` units (they survive closing the terminal), logging to
 `logs/networks.log`. Elo World caches games by bot name: a network whose weights or
-temperature change needs a new name.
+temperature change needs a new name. Keep a private network out of the website's
+snapshot with `python -m mahjong_playground.web.snapshot ... --exclude net:runs/you/you.npz`.
+
+Result (2026-12-23, 128 bots, 1.09M games): the teacher ladder fills the middle and bottom
+of the field (`steady` 1651, `shape-light` 1649, `chicken` 1627, `rookie` 1612,
+`shape-mid` 1584, `call-happy` 1547, `shape-heavy` 1445, `beginner` 1285), the Houou fade
+climbs from `houou-xs` 1649 to `houou-l` 1731 next to BC (1735), and the style networks
+spread from 1687 (the Turtle) to 1762 (the Riichi Machine). In 60 games each against
+heuristic bots, the Caller takes 16% of the calls it is offered and the Purist 8% (BC: 12%);
+the Riichi Machine declares every riichi it can, the Silent One 22% (BC: 48%).
 
 ### C++ core (optional)
 

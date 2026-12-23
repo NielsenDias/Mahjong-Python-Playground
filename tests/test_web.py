@@ -132,6 +132,14 @@ from mahjong_playground.arena import BOTS  # noqa: E402
 from mahjong_playground.web import seats  # noqa: E402
 
 
+@pytest.fixture
+def no_packaged_nets(monkeypatch, tmp_path):
+    """The seat catalog without the packaged ``net:`` networks (``train/nets``)."""
+    from mahjong_playground.train import numpy_net
+
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path / "no-nets")
+
+
 def test_catalog_has_every_registry_bot():
     cat = seats.seat_catalog([], {})
     names = {e["name"] for e in cat}
@@ -175,7 +183,7 @@ def test_network_labels():
         "Network bc1/best.pt + defense, riichi"  # fmt: skip
 
 
-def test_networks_deduplicated_and_described(tmp_path):
+def test_networks_deduplicated_and_described(tmp_path, no_packaged_nets):
     ck = tmp_path / "run" / "best.pt"
     ck.parent.mkdir()
     ck.write_bytes(b"x")
@@ -186,7 +194,7 @@ def test_networks_deduplicated_and_described(tmp_path):
     assert str(ck) in nets[0]["long"]
 
 
-def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
+def test_mortal_unavailable_without_env(monkeypatch, tmp_path, no_packaged_nets):
     pytest.importorskip("torch")  # without torch the reason is "needs torch" instead
     w = tmp_path / "mortal3.pth"
     w.write_bytes(b"x")
@@ -199,7 +207,7 @@ def test_mortal_unavailable_without_env(monkeypatch, tmp_path):
     assert e["available"] is False and "MORTAL_DIR" in e["reason"]
 
 
-def test_mortal_found_next_to_its_weights_without_env(monkeypatch, tmp_path):
+def test_mortal_found_next_to_its_weights_without_env(monkeypatch, tmp_path, no_packaged_nets):
     """ext/weights/x.pth + ext/Mortal/mortal/libriichi.so: no MORTAL_DIR needed (#123)."""
     pytest.importorskip("torch")
     (tmp_path / "weights").mkdir()
@@ -220,7 +228,7 @@ def test_mortal_found_next_to_its_weights_without_env(monkeypatch, tmp_path):
     assert find_mortal_dir(str(w)) == str(mortal)
 
 
-def test_missing_network_file_unavailable():
+def test_missing_network_file_unavailable(no_packaged_nets):
     (e,) = [
         e
         for e in seats.seat_catalog(["ckpt:/nope/best.pt"], {})

@@ -107,16 +107,23 @@ class ResultsStore:
                 "dir": self.path}  # fmt: skip
 
 
-def write_snapshot(src_dir: str, out: str) -> dict:
+def write_snapshot(src_dir: str, out: str, exclude: list[str] = ()) -> dict:
     """The whole-field results of a tournament folder as a small JSON file: its
-    ``summary.json`` when there is one, else summarised from ``games.jsonl``."""
+    ``summary.json`` when there is one, else summarised from ``games.jsonl``. Bots in
+    ``exclude`` (private networks) are left out of the leaderboard and the grid."""
     path = os.path.join(src_dir, "summary.json")
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             full = json.load(f)
     else:
         full = ResultsStore(src_dir)._global_summary()
-    snap = {"leaderboard": full["leaderboard"], "matrix": full["matrix"],
+    m = full["matrix"]
+    keep = [i for i, b in enumerate(m["bots"]) if b not in exclude]
+    matrix = {"bots": [m["bots"][i] for i in keep]}
+    for k in ("share", "points", "games"):
+        matrix[k] = [[m[k][i][j] for j in keep] for i in keep]
+    board = [r for r in full["leaderboard"] if r["bot"] not in exclude]
+    snap = {"leaderboard": board, "matrix": matrix,
             "games": full["games"], "rules": rules_key(DEFAULT_RULES),
             "created": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d")}  # fmt: skip
     with open(out, "w", encoding="utf-8") as f:

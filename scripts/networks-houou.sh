@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Network ladder, part 2 (design: docs/superpowers/specs/2026-12-22-network-ladder-design.md):
-# the website's review network (heuristic clone), small Houou networks fading into the BC
+# a network copy of the heuristic bot, small Houou networks fading into the BC
 # one, a dozen style networks and the owner's "plays like you" network, then placement.
-# Houou-trained networks go to train/nets_app/ (full app only: Tenhou's terms); the
-# personal network stays in runs/you/ (not packaged). Resumable like scripts/networks.sh.
+# Every network goes to train/nets/; the personal network stays in runs/you/ (not
+# packaged). Resumable like scripts/networks.sh.
 #
 #   systemd-run --user --unit=mj-networks-houou --collect scripts/networks-houou.sh
 set -u
 cd "$(dirname "$0")/.."
 . .venv/bin/activate
 mkdir -p logs data/fab data/styles runs/ladder runs/fade runs/styles runs/you \
-  src/mahjong_playground/train/nets src/mahjong_playground/train/nets_app
+  src/mahjong_playground/train/nets
 exec >> logs/networks.log 2>&1
 NETS=src/mahjong_playground/train/nets
-APP=src/mahjong_playground/train/nets_app
+APP=$NETS
 BC=runs/bc1/best.pt
 MIN_FREE_MB=${MIN_FREE_MB:-1500}
 
