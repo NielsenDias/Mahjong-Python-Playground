@@ -92,6 +92,10 @@ async function post(path, body = {}) {
 
 // a finished hand stays on the table (every hand open) until the next one starts
 const tableState = (v) => (v.round_end && v.round_end.state ? v.round_end.state : v.state);
+// the round of the hand on the table: a finished hand keeps its own number, though the game
+// already counts the next round
+const boardRound = (v) => (v.round_end && v.round_end.state && v.round_end.round !== undefined
+  ? v.round_end.round : v.round);
 
 function render() {
   clearTimeout(timer);
@@ -670,7 +674,7 @@ function applyMarks() {
   const layer = document.querySelector(`.layer[data-pos="${(seat - viewer + 4) % 4}"]`);
   if (!layer) return;
   for (const m of visibleMarks(v)) {
-    if (m.round !== v.round) continue;
+    if (m.round !== boardRound(v)) continue;
     let el = null;
     if (m.kind === "discard" || m.kind === "riichi") el = layer.querySelectorAll(".pond .tile")[m.slot];
     else if (m.kind === "call") el = layer.querySelectorAll(".meld")[m.slot];
