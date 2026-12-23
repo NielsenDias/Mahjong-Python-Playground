@@ -7,7 +7,9 @@ decisions, reads what nobody may see through ``obs._s`` (the live game state):
 1. a win is always taken;
 2. discards (and kans) never deal into an opponent's actual wait when another move
    doesn't; among discards the network rates close to its top one it keeps the one whose
-   shape this seat's real next draws improve soonest;
+   shape this seat's real next draws improve soonest. A riichi locks the hand, so it only
+   declares one when it will tsumo within its next three draws and none of the draws it
+   throws before that deals into an opponent's current hand (otherwise it stays dama);
 3. it skips a call when one of its next two draws (without the call) would win.
 
 It is ground truth for cheat flagging and the teacher of the cheater network
@@ -20,7 +22,7 @@ import random
 
 import numpy as np
 
-from ..actions import CHI_LOW, DAIMINKAN, DISCARD_AKA, FIVES, PASS, RON, TSUMO
+from ..actions import CHI_LOW, DAIMINKAN, DISCARD_AKA, FIVES, PASS, RIICHI, RON, TSUMO
 from ..agents import Agent
 from ..config import DEFAULT_RULES, RuleConfig
 from ..encode import own_draws
@@ -32,6 +34,8 @@ CLOSE = 0.2
 #: how many of its own next draws the wall peek looks at, and their decay
 PEEK, DECAY = 6, 0.8
 CALLS = range(CHI_LOW, DAIMINKAN + 1)
+#: a riichi locks the hand: declare it only to tsumo within this many own draws
+RIICHI_SEES = 3
 
 
 def tile_of(action: int) -> int:
@@ -51,6 +55,30 @@ def deals_in(st: GameState, p: int, action: int) -> bool:
     if c.phase != CALL:
         return False
     return any(c.call_masks[q] >> RON & 1 for q in range(4) if q != p)
+
+
+def locked_deal_in(st: GameState, p: int, tile: int, horizon: int = RIICHI_SEES) -> bool:
+    """Could a riichi discarding ``tile`` (a type) make seat ``p`` deal in? It is safe
+    only if one of its next ``horizon`` draws (the real wall, nobody calling) wins and no
+    draw it has to throw before that completes an opponent's current hand (yaku and
+    furiten ignored, so it errs towards staying dama). Over longer locks the other hands
+    change too: 300 games against heuristic bots dealt in 0 times with 3 draws, 4 with 6."""
+    counts = list(st.counts[p])
+    counts[tile] -= 1
+    others = [(list(st.counts[q]), not st.melds[q]) for q in range(4) if q != p]
+    for tid in own_draws(st, p, horizon):
+        t = tid >> 2
+        counts[t] += 1
+        if is_agari(counts, suit_keys(counts), True):
+            return False  # tsumo first
+        counts[t] -= 1
+        for c, closed in others:
+            c[t] += 1
+            hit = is_agari(c, suit_keys(c), closed)
+            c[t] -= 1
+            if hit:
+                return True
+    return True  # no win in sight: the lock could last
 
 
 def peek(st: GameState, p: int, action: int) -> float:
@@ -128,10 +156,20 @@ class CheatTeacher(Agent):
         discards = [a for a in range(DISCARD_AKA + 3) if mask >> a & 1]
         if not discards:
             return honest
-        if honest not in discards and not deals_in(st, p, honest):
-            return honest  # riichi, kan, kyuushu ... that deal into nobody
+        if honest == RIICHI:
+            c = st.clone()
+            c.step(p, RIICHI, False)
+            follow = c.legal_actions(p)
+            if any(not deals_in(c, p, a) and not locked_deal_in(st, p, tile_of(a))
+                   for a in range(DISCARD_AKA + 3) if follow >> a & 1):  # fmt: skip
+                return RIICHI
+            # a trapped riichi: stay dama and pick a discard below
+        elif honest not in discards and not deals_in(st, p, honest):
+            return honest  # kan, kyuushu ... that deal into nobody
         top = max(probs[a] for a in discards)
         safe = [a for a in discards if not deals_in(st, p, a)]
+        if st.riichi_declaring:  # the riichi discard: one whose locked draws stay safe
+            safe = [a for a in safe if not locked_deal_in(st, p, tile_of(a))] or safe
         close = [a for a in safe if probs[a] >= CLOSE * top] or safe
         if not close:
             return honest  # every move deals in

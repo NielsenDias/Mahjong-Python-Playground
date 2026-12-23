@@ -53,14 +53,49 @@ class _Spy:
 
 
 def test_full_cheater_never_deals_in():
+    # forced deal-ins after its own riichi count too: it may not riichi into a trap
     from mahjong_playground.train.cheater import CheatTeacher
 
     spies = []
-    for g in range(12):
+    for g in range(16):
         c = _Spy.wrap(CheatTeacher(1.0, seed=g))
         spies.append(type(c))
         play_game([c, HeuristicAgent(), HeuristicAgent(), HeuristicAgent()], seed=g)
-    assert sum(s.free_deal_ins for s in spies) == 0
+    assert sum(s.free_deal_ins + s.forced for s in spies) == 0
+
+
+def _riichi_state(next_draw: str):
+    # the dealer draws 7s and can riichi (wait 8s after throwing 5s, or 6s/8s after 9s);
+    # seat 1 waits on 3p / 6p; the dealer's next own draw is ``next_draw``
+    st = GameState()
+    st.new_round(wall=make_wall(["123m456m789m11z9s5s", "234m567m345s45p88s"],
+                                draws="7s" + "2z3z4z" + next_draw))  # fmt: skip
+    return st
+
+
+def test_locked_deal_in_reads_the_forced_draws():
+    from mahjong_playground.train.cheater import locked_deal_in
+
+    S = lambda n: 18 + n - 1  # noqa: E731
+    assert locked_deal_in(_riichi_state("3p"), 0, S(5))  # draws 3p, must throw it
+    assert not locked_deal_in(_riichi_state("8s"), 0, S(5))  # wins on 8s first
+    assert locked_deal_in(_riichi_state("1z"), 0, S(5))  # no win in sight: stays dama
+
+
+def test_cheater_skips_a_riichi_that_traps_it():
+    import numpy as np
+
+    from mahjong_playground.actions import RIICHI
+    from mahjong_playground.train.cheater import CheatTeacher
+
+    t = CheatTeacher(1.0)
+    probs = np.full(81, 0.01, np.float32)
+    probs[RIICHI] = 0.9
+    for draw, riichi in (("3p", False), ("8s", True)):
+        st = _riichi_state(draw)
+        mask = st.legal_actions(0)
+        assert mask >> RIICHI & 1
+        assert (t._cheat(st, 0, mask, probs, RIICHI) == RIICHI) == riichi, draw
 
 
 def test_rate_zero_plays_the_houou_network():

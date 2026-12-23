@@ -400,9 +400,13 @@ state; honest observations never include it.
 
 - **The teacher** (`train/cheater.py`, bots `cheat-houou` and `cheat-houou-sometimes`,
   tier 5) plays the Houou network and overrules it with hidden information: a win is
-  always taken, a discard (or riichi, or kan) never deals into an actual wait when another
-  move doesn't, close discards are decided by which one its real next draws improve
-  soonest, and it skips a call when one of its next two draws would win. The
+  always taken, a discard (or kan) never deals into an actual wait when another move
+  doesn't, close discards are decided by which one its real next draws improve soonest,
+  and it skips a call when one of its next two draws would win. A riichi locks the hand
+  (every draw must be thrown), so it only declares one when it will tsumo within its next
+  three draws and throws nothing dangerous before that; otherwise it stays dama. That
+  costs some strength (average rank 1.97 → 2.14 against three Houou networks) but took its
+  deal-ins from 30 in 160 games to none. The
   "sometimes" version cheats on a quarter of its moves. Against three Houou networks
   (2.5 = even) the full teacher averages 2.16, the occasional one 2.33.
 - **The cheater network** (`net:cheater`, "Cheater: sees everything") is the Houou network
@@ -416,7 +420,7 @@ state; honest observations never include it.
 
 The cheater network copies the teacher's moves 88.5 % of the time (discards 85.7 %, calls
 98.5 %). Elo World with the cheaters (2026-12-23, 132 bots, 1.11M games, Mortal not yet
-placed): the teacher `cheat-houou` is first at 1830 with a 1.4 % deal-in rate, the
+placed; before its riichi fix): the teacher `cheat-houou` is first at 1830 with a 1.4 % deal-in rate, the
 cheater network second at 1790 (deal-in 3.5 %), both above every honest bot (best: the
 Riichi Machine, 1753, deal-in 9.5 %). The occasional cheaters (both 1738) sit just above BC
 (1726) among the style networks: peeking at a quarter of the moves buys little, which is
