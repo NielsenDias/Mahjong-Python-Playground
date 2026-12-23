@@ -82,6 +82,17 @@ def test_locked_deal_in_reads_the_forced_draws():
     assert locked_deal_in(_riichi_state("1z"), 0, S(5))  # no win in sight: stays dama
 
 
+def test_locked_deal_in_sees_an_opponent_draw_into_the_wait():
+    # seat 1 is one draw from tenpai: it draws 5p, throws 1z and waits on 3p / 6p, the
+    # tile the riichi dealer must throw before its 8s tsumo
+    from mahjong_playground.train.cheater import locked_deal_in
+
+    st = GameState()
+    st.new_round(wall=make_wall(["123m456m789m11z9s5s", "234m567m345s4p88s1z"],
+                                draws="7s" + "5p2z3z" + "3p" + "4z6z7z" + "8s"))  # fmt: skip
+    assert locked_deal_in(st, 0, 18 + 4)
+
+
 def test_cheater_skips_a_riichi_that_traps_it():
     import numpy as np
 

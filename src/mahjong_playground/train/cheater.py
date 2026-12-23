@@ -58,26 +58,45 @@ def deals_in(st: GameState, p: int, action: int) -> bool:
     return any(c.call_masks[q] >> RON & 1 for q in range(4) if q != p)
 
 
+def _completes(c: list[int], closed: bool, t: int, drawn: list[int]) -> bool:
+    """Does tile type ``t`` complete hand ``c`` as it is, or after swapping one of its
+    tiles for one of the types in ``drawn``?"""
+    c[t] += 1
+    hit = is_agari(c, suit_keys(c), closed)
+    for d in drawn:
+        if hit:
+            break
+        c[d] += 1
+        for x in range(34):
+            if c[x] and x != d:
+                c[x] -= 1
+                hit = is_agari(c, suit_keys(c), closed)
+                c[x] += 1
+                if hit:
+                    break
+        c[d] -= 1
+    c[t] -= 1
+    return hit
+
+
 def locked_deal_in(st: GameState, p: int, tile: int, horizon: int = RIICHI_SEES) -> bool:
     """Could a riichi discarding ``tile`` (a type) make seat ``p`` deal in? It is safe
     only if one of its next ``horizon`` draws (the real wall, nobody calling) wins and no
-    draw it has to throw before that completes an opponent's current hand (yaku and
-    furiten ignored, so it errs towards staying dama). Over longer locks the other hands
-    change too: 300 games against heuristic bots dealt in 0 times with 3 draws, 4 with 6."""
+    draw it has to throw before that completes an opponent's hand, as it is or after
+    swapping in one of the tiles that opponent draws meanwhile (yaku and furiten ignored,
+    so it errs towards staying dama). Calls by others still shift the draws."""
     counts = list(st.counts[p])
     counts[tile] -= 1
-    others = [(list(st.counts[q]), not st.melds[q]) for q in range(4) if q != p]
-    for tid in own_draws(st, p, horizon):
+    others = [(list(st.counts[q]), not st.melds[q], [d >> 2 for d in own_draws(st, q, horizon)])
+              for q in range(4) if q != p]  # fmt: skip
+    for i, tid in enumerate(own_draws(st, p, horizon)):
         t = tid >> 2
         counts[t] += 1
         if is_agari(counts, suit_keys(counts), True):
             return False  # tsumo first
         counts[t] -= 1
-        for c, closed in others:
-            c[t] += 1
-            hit = is_agari(c, suit_keys(c), closed)
-            c[t] -= 1
-            if hit:
+        for c, closed, draws in others:  # each opponent has drawn i + 1 tiles by now
+            if _completes(c, closed, t, draws[: i + 1]):
                 return True
     return True  # no win in sight: the lock could last
 
