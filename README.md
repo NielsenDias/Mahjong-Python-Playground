@@ -350,6 +350,48 @@ accuracy overall, on discards, on call decisions and on riichi decisions. Traini
 compute-bound on CPU, at ~5k decisions/s with the default 48-channel net. mjai files
 (`.mjson`, `.jsonl`, `.gz`) work too.
 
+The project redistributes no Tenhou logs: only the weights of networks trained on them
+ship, in the app and on the website alike. It is not a Tenhou competitor.
+
+#### Network ladder (small networks for Elo World)
+
+Elo means most when every player has opponents a little stronger and a little weaker, so
+Elo World gets a spread of small networks, all run in numpy (seats `net:NAME`, files in
+`train/nets/`; they all play on the website too):
+
+- **Teacher ladder.** A *teacher* (`train/teacher.py`) is a bot that plays a set share
+  of its decisions badly in believable ways: a 2nd–4th best discard by shape, pushing
+  or folding against riichi when it shouldn't, needless calls, odd riichi choices.
+  `mahjong-bc fabricate PROFILE` plays teacher games into a BC dataset; a small network
+  learns each profile. A network that always plays its top move averages its teacher's
+  flaws away, so each network is stored with a sampling **temperature** (seeded, so
+  tournament games stay reproducible): the strength dial of the ladder.
+  `heuristic-clone` has no flaws: a network copy of the heuristic bot.
+- **Fading into the Houou network.** Small networks trained on the Houou games
+  (`houou-xs` to `houou-l`).
+- **Style networks.** The Houou dataset has no names, so styles are measured per
+  seat-game on three decision rates: calls taken when allowed, riichi declared when
+  allowed, and pushes against riichi while holding a genbutsu. Twelve groups (the Caller,
+  the Wall, the Gambler, …; `train/styles.py`) fine-tune the Houou network on their
+  seat-games only (datasets carry a per-round `learn` mask of target seats).
+- **Plays like you.** `python -m mahjong_playground.train.styles player DIR` builds a
+  dataset from your own games (tenhou.net/6 `NAME.json` + `NAME.seat.json`); fine-tuning
+  the Houou network on it gives a network that leans toward your habits. Kept local.
+
+`scripts/networks.sh` and `scripts/networks-houou.sh` run the whole pipeline, resumable,
+as `systemd-run --user` units (they survive closing the terminal), logging to
+`logs/networks.log`. Elo World caches games by bot name: a network whose weights or
+temperature change needs a new name. Keep a private network out of the website's
+snapshot with `python -m mahjong_playground.web.snapshot ... --exclude net:runs/you/you.npz`.
+
+Result (2026-12-23, 128 bots, 1.09M games): the teacher ladder fills the middle and bottom
+of the field (`steady` 1651, `shape-light` 1649, `chicken` 1627, `rookie` 1612,
+`shape-mid` 1584, `call-happy` 1547, `shape-heavy` 1445, `beginner` 1285), the Houou fade
+climbs from `houou-xs` 1649 to `houou-l` 1731 next to BC (1735), and the style networks
+spread from 1687 (the Turtle) to 1762 (the Riichi Machine). In 60 games each against
+heuristic bots, the Caller takes 16% of the calls it is offered and the Purist 8% (BC: 12%);
+the Riichi Machine declares every riichi it can, the Silent One 22% (BC: 48%).
+
 ### C++ core (optional)
 
 ```bash

@@ -40,7 +40,12 @@ def make(name: str, seed: int = 0) -> Agent:
 
     ``ckpt:PATH`` (or ``ckpt:PATH?sample``) loads a trained network (needs torch).
     ``mortal:PATH`` seats Mortal with that checkpoint (see :mod:`..mjai_bots`).
+    ``net:NAME`` is a packaged numpy network (``train/nets/NAME.npz``) or an ``.npz`` path.
     """
+    if name.startswith("net:"):
+        from ..train.numpy_net import net_agent
+
+        return net_agent(name[4:], seed)
     if name.startswith("mortal:"):
         from ..mjai_bots import mortal_agent
 
@@ -61,7 +66,8 @@ def make(name: str, seed: int = 0) -> Agent:
 
 
 def resolve(names: str | list[str]) -> list[str]:
-    """Expand a comma list / ``all`` / ``tierN`` selectors into registry names."""
+    """Expand a comma list / ``all`` / ``tierN`` / ``nets`` (the packaged numpy networks)
+    selectors into registry names."""
     if isinstance(names, str):
         names = [n.strip() for n in names.split(",") if n.strip()]
     out: list[str] = []
@@ -70,7 +76,11 @@ def resolve(names: str | list[str]) -> list[str]:
             sel = list(BOTS)
         elif n.startswith("tier") and n[4:].isdigit():
             sel = [b for b, s in BOTS.items() if s.tier == int(n[4:])]
-        elif n in BOTS or n.startswith(("ckpt:", "mortal:")):
+        elif n == "nets":
+            from ..train.numpy_net import packaged_nets
+
+            sel = packaged_nets()
+        elif n in BOTS or n.startswith(("ckpt:", "mortal:", "net:")):
             sel = [n]
         else:
             raise KeyError(f"unknown bot {n!r}; known: {', '.join(sorted(BOTS))}")

@@ -49,6 +49,15 @@ def test_snapshot_prefers_the_tournament_summary(tourney, tmp_path):
     assert snap["games"] == 12345 and snap["leaderboard"] == summary["leaderboard"]
 
 
+def test_snapshot_leaves_out_private_bots(tourney, tmp_path):
+    # e.g. the owner's "plays like you" network: rated locally, never published
+    snap = write_snapshot(str(tourney), str(tmp_path / "out.json"), exclude=["tsumogiri"])
+    m = snap["matrix"]
+    assert [r["bot"] for r in snap["leaderboard"]] == ["random"] and m["bots"] == ["random"]
+    assert all(len(m[k]) == 1 and len(m[k][0]) == 1 for k in ("share", "points", "games"))
+    assert "tsumogiri" not in (tmp_path / "out.json").read_text()
+
+
 def test_snapshot_h2h_says_download(tourney, tmp_path):
     out = tmp_path / "eloworld.json"
     write_snapshot(str(tourney), str(out))

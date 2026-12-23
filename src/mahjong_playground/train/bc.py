@@ -17,6 +17,7 @@ arena as ``ckpt:PATH``.
 
     mahjong-bc prepare data/houou/*.parquet -o data/houou.npz --workers 8
     mahjong-bc train data/houou.npz -o runs/bc --steps 20000
+    mahjong-bc fabricate shape-mid -o data/fab/shape-mid.npz --games 20000  # teacher games
 
 Memory: the dataset is ~0.5 KB per round (a Houou game has ~11 rounds); training holds a
 shuffle buffer of ``--buffer`` encoded decisions (6.9 KB each) per loader worker.
@@ -106,9 +107,33 @@ def _convert(text: str):
             np.tile(rank, (len(walls), 1)), lens, acts)  # fmt: skip
 
 
+_PARTS = ("walls", "meta", "fut", "rank", "lens", "acts")
+
+
+def write_dataset(results, out: str, learn=None) -> dict:
+    """Write round arrays (one ``(walls, meta, fut, rank, lens, acts)`` tuple per game)
+    as a training dataset (``.npz``). ``learn``: per game, a per-round array of 4-bit
+    masks of the seats whose decisions are training targets (default: every seat)."""
+    parts = {k: [] for k in (*_PARTS, "game")}
+    for g, res in enumerate(results):
+        for k, v in zip(_PARTS, res, strict=True):
+            parts[k].append(v)
+        parts["game"].append(np.full(len(res[0]), g, np.int32))
+    if not parts["game"]:
+        raise SystemExit("no usable games")
+    data = {k: np.concatenate(v) for k, v in parts.items()}
+    if learn is not None:
+        data["learn"] = np.concatenate([np.asarray(x, np.uint8) for x in learn])
+    data["off"] = np.concatenate([[0], np.cumsum(data.pop("lens"))]).astype(np.int64)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    np.savez(out, **data)
+    return {"games": len(parts["game"]), "rounds": len(data["walls"]),
+            "actions": len(data["acts"])}  # fmt: skip
+
+
 def prepare(paths: list[str], out: str, max_games: int = 0, workers: int = 4) -> dict:
-    parts = {k: [] for k in ("walls", "meta", "fut", "rank", "lens", "acts", "game")}
-    seen = kept = 0
+    kept_games = []
+    seen = 0
     t0 = time.perf_counter()
 
     def logs():
@@ -120,28 +145,13 @@ def prepare(paths: list[str], out: str, max_games: int = 0, workers: int = 4) ->
     with Pool(workers) as pool:
         for res in pool.imap(_convert, logs(), chunksize=16):
             seen += 1
-            if res is None:
-                continue
-            for k, v in zip(("walls", "meta", "fut", "rank", "lens", "acts"), res, strict=True):
-                parts[k].append(v)
-            parts["game"].append(np.full(len(res[0]), kept, np.int32))
-            kept += 1
+            if res is not None:
+                kept_games.append(res)
             if seen % 2000 == 0:
-                print(f"{seen} games read, {kept} kept, {time.perf_counter() - t0:.0f}s",
-                      flush=True)  # fmt: skip
-    if not kept:
-        raise SystemExit("no usable games")
-    data = {k: np.concatenate(v) for k, v in parts.items()}
-    data["off"] = np.concatenate([[0], np.cumsum(data.pop("lens"))]).astype(np.int64)
-    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    np.savez(out, **data)
-    info = {
-        "games_read": seen,
-        "games": kept,
-        "rounds": len(data["walls"]),
-        "actions": len(data["acts"]),
-        "seconds": round(time.perf_counter() - t0, 1),
-    }
+                print(f"{seen} games read, {len(kept_games)} kept, "
+                      f"{time.perf_counter() - t0:.0f}s", flush=True)  # fmt: skip
+    info = {"games_read": seen, **write_dataset(kept_games, out),
+            "seconds": round(time.perf_counter() - t0, 1)}  # fmt: skip
     print(json.dumps(info), flush=True)
     return info
 
@@ -177,10 +187,11 @@ class Replayer:
                      int(meta[2]), int(meta[3]))  # fmt: skip
         ret = self.rd * d["fut"][r] + self.place[d["rank"][r]]
         cap = len(A)
+        learn = int(d["learn"][r]) if "learn" in d else 15  # seats whose moves are targets
         for packed in d["acts"][d["off"][r] : d["off"][r + 1]].tolist():
             p, a = packed >> 7, packed & 127
             mask = st.legal_actions(p)
-            if mask & (mask - 1) and n < cap:
+            if learn >> p & 1 and mask & (mask - 1) and n < cap:
                 st.encode(p, X[n])
                 M[n] = _mask_bits(mask)
                 A[n] = a
@@ -370,6 +381,12 @@ def main(argv=None) -> int:
     p.add_argument("-o", "--out", required=True)
     p.add_argument("--games", type=int, default=0, help="stop after N games (0 = all)")
     p.add_argument("--workers", type=int, default=4)
+    f = sub.add_parser("fabricate", help="teacher bot games -> round dataset (.npz)")
+    f.add_argument("profile", help="teacher profile (train/teacher.py PROFILES)")
+    f.add_argument("-o", "--out", required=True)
+    f.add_argument("--games", type=int, default=20000)
+    f.add_argument("--workers", type=int, default=4)
+    f.add_argument("--seed", type=int, default=0)
     t = sub.add_parser("train", help="behaviour cloning on a prepared dataset")
     t.add_argument("data")
     t.add_argument("-o", "--out", required=True)
@@ -389,6 +406,10 @@ def main(argv=None) -> int:
     if a.cmd == "prepare":
         paths = sorted({f for pat in a.inputs for f in (glob.glob(pat) or [pat])})
         prepare(paths, a.out, a.games, a.workers)
+    elif a.cmd == "fabricate":
+        from .teacher import fabricate
+
+        print(json.dumps(fabricate(a.profile, a.games, a.out, a.seed, a.workers)), flush=True)
     else:
         best = train(a.data, a.out, a.steps, a.batch, a.lr, a.channels, a.blocks, a.hidden,
                      workers=a.workers, threads=a.threads, buffer=a.buffer,

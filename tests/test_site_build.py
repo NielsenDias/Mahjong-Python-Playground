@@ -38,3 +38,19 @@ def test_build_layout(tmp_path):
         assert (out / f).exists(), f
     for n in names[:3]:
         assert n in html  # listed in the config
+
+
+def test_website_wheel_is_the_package_as_built(tmp_path):
+    # the Houou networks ship on the website too (owner decision 2026-12-22)
+    b = _build_module()
+    files = {}
+    for name in ("core-0.1.0-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+                 "mahjong_playground-0.1.0-py3-none-any.whl",
+                 "mahjong-2.3.0-py3-none-any.whl", "tables_v3.pkl"):  # fmt: skip
+        files[name] = tmp_path / name
+        files[name].write_bytes(name.encode())
+    n = list(files)
+    out = tmp_path / "_site"
+    b.build(out, core_wheel=files[n[0]], pkg_wheel=files[n[1]], mahjong_wheel=files[n[2]],
+            tables=files[n[3]])  # fmt: skip
+    assert (out / n[1]).read_bytes() == files[n[1]].read_bytes()
