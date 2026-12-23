@@ -170,3 +170,28 @@ def test_mjai_known_mask_counts_draws():
     res = import_mjai(export_log(log), DEFAULT_RULES)
     assert len(res.known) == len(res.log.rounds)
     assert all(all(k[:52]) and k[126] for k in res.known)
+
+
+@pytest.mark.parametrize("seat", range(4))
+def test_shadow_follows_a_triple_ron_abort(seat):
+    # three rons on one discard abort the hand (sanchahou): the result names no winners,
+    # but the shadow must still hear the three rons to end the hand too
+    from test_engine import _ron_wall
+
+    from mahjong_playground.actions import RON
+    from mahjong_playground.config import RuleConfig
+    from mahjong_playground.engine import GameState
+
+    rules = RuleConfig(multiple_ron="double")
+    g = GameState(rules)
+    g.new_round(wall=_ron_wall(3))
+    ag = _mjai_agent()
+    ag.reset(seat, rules)
+    ag.observe(Observation(g, seat), ("round_start", -1, None))
+    g.step(0, 27)
+    ag.observe(Observation(g, seat), ("action", 0, 27))
+    for p in (1, 2, 3):
+        g.step(p, RON)
+    assert g.result.kind == "sanchahou"
+    ag.observe(Observation(g, seat), ("round_end", -1, g.result))
+    assert ag.writer.st.phase == ROUND_END
