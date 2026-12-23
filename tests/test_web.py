@@ -596,3 +596,18 @@ def test_views_carry_the_round():
             break
     else:
         raise AssertionError("no round ended")
+
+
+def test_gui_session_with_cheater_seat(tmp_path, monkeypatch):
+    from test_numpy_net import tiny_npz
+
+    from mahjong_playground.train import numpy_net
+
+    tiny_npz(tmp_path / "cheat.npz", label="Cheater: sees everything", desc="sees all")
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
+    s = Session()
+    s.new({"seed": 2, "seats": ["human", "net:cheat", "heuristic", "heuristic"]})
+    play_out(s)
+    assert s.game.over
+    (e,) = [e for e in seats.seat_catalog([], {}) if e["name"] == "net:cheat"]
+    assert "sees everything" in e["long"] and "reveal hidden tiles" in e["long"]

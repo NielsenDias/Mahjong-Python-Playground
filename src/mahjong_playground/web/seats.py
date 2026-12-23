@@ -57,6 +57,10 @@ NET_TEXT = (
 )
 
 
+CHEATER_NOTE = ("This bot sees everything: other hands and the wall. Its move hints (Last "
+                "moves) are computed from that, so they reveal hidden tiles.")  # fmt: skip
+
+
 def network_label(name: str) -> str:
     if name.startswith("net:"):
         from ..train.numpy_net import net_meta
@@ -80,8 +84,10 @@ def network_description(name: str) -> str:
     if name.startswith("net:"):
         from ..train.numpy_net import net_meta
 
-        desc = net_meta(_path(name))["desc"]
-        return f"{desc}\n\n{NET_TEXT}" if desc else NET_TEXT
+        meta = net_meta(_path(name))
+        desc = meta["desc"]
+        text = f"{desc}\n\n{NET_TEXT}" if desc else NET_TEXT
+        return f"{text}\n\n{CHEATER_NOTE}" if meta["label"].startswith("Cheater") else text
     text = MORTAL_TEXT if name.startswith("mortal:") else CKPT_TEXT
     return f"{text}\n\nWeights: {_path(name)}"
 
