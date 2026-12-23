@@ -90,10 +90,13 @@ async function post(path, body = {}) {
 
 // --- rendering ---------------------------------------------------------------------
 
+// a finished hand stays on the table (every hand open) until the next one starts
+const tableState = (v) => (v.round_end && v.round_end.state ? v.round_end.state : v.state);
+
 function render() {
   clearTimeout(timer);
   const v = view;
-  const s = v.state;
+  const s = tableState(v);
   const replay = v.mode === "replay";
   const viewer = replay ? 0 : v.viewer;
   const waiting = replay ? [] : v.waiting;
@@ -404,13 +407,33 @@ function renderSide(v) {
   }
 }
 
+// "View table" hides the result card to look at the finished hand; a button brings it back
+let tableView = null; // the round_end being looked at without its card
+
 function renderResult(v) {
   const box = $("#result");
   const re = v.round_end;
   if (!re || (v.mode === "replay" && !re.state)) {
     box.hidden = true;
+    tableView = null;
     return;
   }
+  if (tableView && JSON.stringify(tableView) === JSON.stringify(re.result || re)) {
+    box.hidden = true;
+    const back = document.createElement("button");
+    back.className = "primary";
+    back.textContent = "Show result";
+    back.addEventListener("click", () => { tableView = null; renderResult(view); });
+    $("#actions").replaceChildren(back);
+    if (v.mode !== "replay") {
+      const next = document.createElement("button");
+      next.textContent = v.over ? "Show final scores" : "Next round";
+      next.addEventListener("click", () => { tableView = null; post("/api/continue"); });
+      $("#actions").appendChild(next);
+    }
+    return;
+  }
+  tableView = null;
   box.hidden = false;
   box.replaceChildren();
   const r = re.result || re;
@@ -501,6 +524,17 @@ function renderResult(v) {
     card.appendChild(btn);
     setTimeout(() => btn.focus(), 0);
   }
+  if (re.state) {
+    const look = document.createElement("button");
+    look.className = "secondary";
+    look.textContent = "View table";
+    look.title = "Hide this card to look at the finished hand on the table";
+    look.addEventListener("click", () => {
+      tableView = re.result || re;
+      renderResult(view);
+    });
+    card.appendChild(look);
+  }
   box.appendChild(card);
 }
 
@@ -528,7 +562,7 @@ async function requestOdds() {
   }
   oddsBusy = false;
   renderOdds();
-  renderCompass(view.state, view.mode === "replay" ? 0 : view.viewer);
+  renderCompass(tableState(view), view.mode === "replay" ? 0 : view.viewer);
   if (currentOddsKey(view) !== oddsKey) requestOdds();  // the game moved on meanwhile
 }
 

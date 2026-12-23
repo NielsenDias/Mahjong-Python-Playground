@@ -151,6 +151,7 @@ button.tile.legal:focus-visible { box-shadow: 0 0 0 3px var(--brass); }
   background: var(--felt); color: #fff; border: 0; box-shadow: 0 3px 0 var(--felt-deep);
 }
 #result button:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+#result button.secondary { margin-left: 10px; background: transparent; color: var(--felt-deep); box-shadow: inset 0 0 0 2px var(--felt); }
 #result .win-tile { margin-left: 10px; outline: 2px solid var(--vermilion); outline-offset: 1px; border-radius: 3px; }
 
 /* --- sidebar --------------------------------------------------------------------- */
