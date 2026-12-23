@@ -185,24 +185,25 @@ function seatName(v, p) {
   return botLabel(v.mode === "replay" ? (v.agents[p] || `Seat ${p}`) : v.names[p]);
 }
 
-// Upright plates in the table corners: wind, name, score, dealer, riichi, turn (#112, #113).
+// Player plates (#112, #113), in each seat's own layer: beside the start of its hand, so
+// the side seats' plates turn with them and read from their hand. The riichi stick lies
+// between the compass and the pond, parallel to the hand, as most clients draw it.
 function renderPlates(s, viewer, v) {
-  const box = $("#plates");
-  box.replaceChildren();
   for (let pos = 0; pos < 4; pos++) {
     const p = (viewer + pos) % 4;
     const seat = s.seats[p];
+    const layer = document.querySelector(`.layer[data-pos="${pos}"]`);
     const el = document.createElement("div");
     const turn = s.turn === p && s.phase !== 2 && !v.round_end;
-    el.className = `plate pl-${pos}` + (turn ? " turn" : "") + (seat.riichi ? " riichi" : "");
+    el.className = "plate" + (turn ? " turn" : "") + (seat.riichi ? " riichi" : "");
     const name = seatName(v, p);
     el.title = `Seat ${p}, ${WINDS[seat.wind]}${seat.wind === "E" ? " (dealer)" : ""}: ${name}`;
     el.innerHTML = `<span class="wind">${KANJI[seat.wind]}</span>` +
       `<span class="who"><span class="name">${escapeHtml(name)}</span>` +
-      `<span class="score">${seat.score.toLocaleString()}</span></span>` +
-      (seat.wind === "E" ? '<span class="chip" title="Dealer">dealer</span>' : "") +
-      (seat.riichi ? '<span class="stick" title="Riichi"></span>' : "");
-    box.appendChild(el);
+      `<span class="line"><span class="score">${seat.score.toLocaleString()}</span>` +
+      (seat.wind === "E" ? '<span class="chip" title="Dealer">dealer</span>' : "") + "</span></span>";
+    layer.appendChild(el);
+    if (seat.riichi) layer.insertAdjacentHTML("beforeend", '<span class="riichi-stick" title="Riichi"></span>');
   }
 }
 
@@ -257,7 +258,6 @@ function renderCompass(s, viewer) {
       card.insertAdjacentHTML("beforeend", `<span class="odds odds-${p}" title="Chance to finish 1st">${pct(odds.first[p])}</span>`);
     }
     card.title = `Seat ${p}: ${WINDS[seat.wind]}`;
-    if (seat.riichi) card.insertAdjacentHTML("beforeend", '<span class="stick" title="Riichi"></span>');
     c.appendChild(card);
   }
 }
@@ -462,7 +462,7 @@ function renderResult(v) {
     delta.innerHTML = `<span class="d">${d > 0 ? "+" : ""}${d.toLocaleString()}</span>` +
       `<span class="hint">${before.toLocaleString()} → ${after.toLocaleString()}</span>`;
     const tiles = document.createElement("span");
-    tiles.style.display = "flex";
+    tiles.className = "tiles";
     (st.seats[p].hand || []).forEach((id) => tiles.appendChild(tileEl(id)));
     if (st.seats[p].drawn >= 0) {
       const t = tileEl(st.seats[p].drawn);
@@ -550,7 +550,9 @@ function oddsBar(label, values, extra) {
     seg.className = "seg " + part.cls;
     seg.style.flexGrow = String(part.x);
     seg.title = part.title;
-    if (part.x >= 0.08) seg.textContent = part.text === "draw" ? `draw ${pct(part.x)}` : `${part.text} ${pct(part.x)}`;
+    // only what fits: the full label on wide segments, the number on middling ones
+    if (part.x >= 0.22) seg.textContent = `${part.text} ${pct(part.x)}`;
+    else if (part.x >= 0.13) seg.textContent = pct(part.x);
     bar.appendChild(seg);
   }
   row.append(name, bar);
@@ -912,7 +914,9 @@ function seatOptions(sel, current) {
 }
 
 function describeSeat(p) {
-  const kind = $(`#seat-${p}`).value;
+  const sel = $(`#seat-${p}`);
+  const kind = sel.value;
+  sel.title = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : ""; // full name when cut
   const box = $(`#seat-desc-${p}`);
   const b = BOT_BY_NAME[kind];
   box.hidden = kind === "human" || !b;
