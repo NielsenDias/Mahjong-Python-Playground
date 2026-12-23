@@ -359,6 +359,8 @@ class MjaiAgent(Agent):
             st = self.writer.st
             if st.phase == CALL:
                 rons = tuple(a.winners) if a.kind == "ron" else ()
+                if a.kind == "sanchahou":  # three rons abort the hand: it names no winners
+                    rons = tuple(q for q in range(4) if st.call_masks[q] >> RON & 1)
                 self._close_window(rons=rons)
             if st.phase != ROUND_END:
                 raise RuntimeError("mjai shadow out of sync at round end")
