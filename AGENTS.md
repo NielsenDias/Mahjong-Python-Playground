@@ -88,6 +88,10 @@ Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playg
   (`Merge pull request #N from NielsenDias/<branch>`). PR bodies: what changed, measured
   numbers (benchmarks, win/deal-in rates, Elo), test plan; reference the issue with
   `(#N)` / `Closes #N`.
+- **`main` is protected** (owner decision 2026-12-23): no direct pushes or force-pushes;
+  every PR needs green CI (lint, web, test 3.11–3.13, native) and the owner's approval
+  (`.github/CODEOWNERS`; other collaborators' approvals don't count). The owner's own PRs
+  merge with the admin override once CI is green: `gh pr merge N --merge --admin`.
 - Issues are organised by milestone (M0–M9; README roadmap). Open work lives in
   M7 Backlog, M8 Training Pipeline, M9 Elo World.
 - **Never redistribute Tenhou logs** (files or index) and don't bulk-download them; work
