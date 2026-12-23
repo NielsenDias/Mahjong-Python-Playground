@@ -132,29 +132,16 @@ def test_tournaments_take_net_seats_and_the_nets_selector(tmp_path, monkeypatch)
     assert resolve("net:x.npz") == ["net:x.npz"]
 
 
-def test_app_only_nets_are_seats_in_the_app_but_greyed_on_the_website(tmp_path, monkeypatch):
+def test_houou_trained_nets_play_on_the_website_too(tmp_path, monkeypatch):
+    # owner decision 2026-12-22: networks trained on Tenhou games are ours (no Tenhou data
+    # is distributed), so the website offers them like any other network
     from mahjong_playground.train import numpy_net
 
-    (tmp_path / "nets").mkdir()
-    (tmp_path / "app").mkdir()
-    _labelled_copy(tmp_path / "app" / "style-caller.npz", "Network: the Caller", "")
-    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path / "nets")
-    monkeypatch.setattr(numpy_net, "APP_NETS_DIR", tmp_path / "app")
-    assert numpy_net.net_path("style-caller") == tmp_path / "app" / "style-caller.npz"
-    app = {e["name"]: e for e in seat_catalog([], {})}["net:style-caller"]
-    assert app["available"]
-    monkeypatch.setattr("sys.platform", "emscripten")
-    web = {e["name"]: e for e in seat_catalog([], {})}["net:style-caller"]
-    assert not web["available"] and web["note"] == "app only" and "Tenhou" in web["reason"]
-
-
-def test_website_review_uses_a_network_not_trained_on_tenhou(tmp_path, monkeypatch):
-    from mahjong_playground.train import numpy_net
-
-    _labelled_copy(tmp_path / "heuristic-clone.npz", "Network: heuristic-clone", "")
+    _labelled_copy(tmp_path / "style-caller.npz", "Network: the Caller", "")
     monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
-    assert numpy_net.review_net(web=True).source == tmp_path / "heuristic-clone.npz"
-    assert numpy_net.review_net(web=False).source == numpy_net.BC_HOUOU
+    monkeypatch.setattr("sys.platform", "emscripten")
+    cat = {e["name"]: e for e in seat_catalog([], {})}
+    assert cat["net:style-caller"]["available"] and cat["bc-houou"]["available"]
 
 
 def _moves(name, seed):

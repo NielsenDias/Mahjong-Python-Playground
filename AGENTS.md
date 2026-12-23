@@ -90,10 +90,10 @@ Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playg
   `(#N)` / `Closes #N`.
 - Issues are organised by milestone (M0–M9; README roadmap). Open work lives in
   M7 Backlog, M8 Training Pipeline, M9 Elo World.
-- **Tenhou data stays out of the website.** Tenhou's log page forbids its logs in services
-  that don't require Tenhou, in competing products, and redistribution. Networks trained
-  on Tenhou games live in `train/nets_app/` (or are `bc_houou.npz`); `site/build.py`
-  strips them. Don't bulk-download Tenhou logs (owner decision 2026-12-22).
+- **Never redistribute Tenhou logs** (files or index) and don't bulk-download them; work
+  from the Houou dataset already on disk. Networks trained on them are ours and ship
+  everywhere, website included (owner decision 2026-12-22: not a competitor, no Tenhou
+  data distributed; confirmation asked of Tenhou).
 - Tests: rule scenarios on hand-built walls (`testing.py` helpers, `tests/test_rules.py`);
   differential checks against the `mahjong` library; every registered bot is checked to
   play legal deterministic games (`tests/test_bots.py`).
@@ -105,7 +105,7 @@ Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playg
 | `.venv/` | dev venv with torch CPU and the C++ core installed |
 | `data/houou0.npz`, `data/houou/` | prepared Tenhou Houou BC dataset (+ raw parquet shard) |
 | `runs/bc1/` | behaviour-cloning run; `best.pt` = step 38k, 74.2% val accuracy |
-| `data/fab/`, `data/styles/`, `runs/ladder/`, `runs/fade/`, `runs/styles/` | network ladder datasets and checkpoints (packaged results go to `train/nets*/`) |
+| `data/fab/`, `data/styles/`, `runs/ladder/`, `runs/fade/`, `runs/styles/` | network ladder datasets and checkpoints (packaged results go to `train/nets/`) |
 | `data/riichicity/`, `data/you.npz`, `runs/you/` | the owner's own Riichi City games and "plays like you" network: private, never commit |
 | `eloworld/full/` | main Elo World results: `games.jsonl` cache, `summary.json`, `report.html` |
 | `eloworld/profiles/` | bot profile PDF + cache |

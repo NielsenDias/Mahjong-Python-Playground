@@ -59,7 +59,7 @@ PROFILES: dict[str, tuple[str, Flaws]] = {
     "steady": ("baseline", Flaws(shape=0.15, fold=0.3)),
     "rookie": ("heuristic", Flaws(shape=0.30, push=0.4, calls=0.2, riichi=0.3)),
     "beginner": ("heuristic", Flaws(shape=0.50, push=0.6, calls=0.35, riichi=0.4)),
-    # no flaws: the website's move review screens with this one (numpy_net.WEB_REVIEW_NET)
+    # no flaws: a network copy of the heuristic bot
     "heuristic-clone": ("heuristic", Flaws()),
 }
 

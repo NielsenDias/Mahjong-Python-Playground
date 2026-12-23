@@ -86,17 +86,11 @@ def network_description(name: str) -> str:
     return f"{text}\n\nWeights: {_path(name)}"
 
 
-TENHOU_REASON = ("trained on Tenhou games: Tenhou's terms keep it to the full app (download "
-                 "it from GitHub)")  # fmt: skip
-
-
 def network_status(name: str) -> tuple[bool, str]:
     """(can it load here, why not)."""
     if name.startswith("net:"):
-        from ..train.numpy_net import is_app_only, net_path
+        from ..train.numpy_net import net_path
 
-        if sys.platform == "emscripten" and is_app_only(_path(name)):
-            return False, TENHOU_REASON
         ok = net_path(_path(name)).is_file()
         return ok, "" if ok else f"file not found: {net_path(_path(name))}"
     if sys.platform == "emscripten":  # the website (#129): networks need the app
@@ -133,11 +127,10 @@ def seat_catalog(extra: list[str], ratings: dict[str, int]) -> list[dict]:
         out.append({"name": name, "label": name, "tier": spec.tier,
                     "group": f"Tier {spec.tier}", "desc": spec.desc, "long": describe(name),
                     "available": True, "reason": ""})  # fmt: skip
-    web = sys.platform == "emscripten"
     out.append({"name": BC_HOUOU, "label": "Network: Houou behaviour cloning", "tier": None,
                 "group": "Networks", "desc": "Trained network (runs in numpy)",
-                "long": network_description(BC_HOUOU_SOURCE), "available": not web,
-                "reason": TENHOU_REASON if web else ""})  # fmt: skip
+                "long": network_description(BC_HOUOU_SOURCE),
+                "available": True, "reason": ""})  # fmt: skip
     seen = set()
     from ..train.numpy_net import packaged_nets
 
@@ -151,6 +144,7 @@ def seat_catalog(extra: list[str], ratings: dict[str, int]) -> list[dict]:
         out.append({"name": name, "label": network_label(name), "tier": None,
                     "group": "Networks", "desc": desc, "long": network_description(name),
                     "available": ok, "reason": why})  # fmt: skip
+    web = sys.platform == "emscripten"
     for e in out:
         e["elo"] = ratings.get(BC_HOUOU_SOURCE if e["name"] == BC_HOUOU else e["name"])
         e["note"] = "" if e["available"] else ("app only" if web else "unavailable")

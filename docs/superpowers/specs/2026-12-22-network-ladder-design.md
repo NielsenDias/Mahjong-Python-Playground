@@ -84,12 +84,12 @@ export npz. Run as `systemd-run --user --unit=mj-networks scripts/networks.sh`, 
 Packaged numpy networks live in `train/nets/NAME.npz` and appear as seats `net:NAME`
 (available on the website, unlike `ckpt:` torch networks).
 
-## Open question (owner)
+## Tenhou data (owner decisions, 2026-12-22)
 
-Tenhou's log page forbids using its logs for services that don't require playing on
-Tenhou, products that compete with it, and redistribution. That affects downloading an
-older Tenhou year for the style networks, and arguably the Houou-trained networks on the
-public website. Pending the owner's call; the mid-field ladder does not depend on it.
+- No new Tenhou download: the style groups come from the Houou dataset already on disk.
+- Networks trained on Tenhou games play everywhere, the website included. The project is
+  not a Tenhou competitor and distributes no Tenhou logs, only its own trained weights.
+  The owner is asking Tenhou (support@c-egg.com) to confirm.
 
 ## Left to the builder
 

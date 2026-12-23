@@ -19,10 +19,6 @@ from ..encode import NUM_PLANES, ORACLE_PLANES, Encoder
 
 BC_HOUOU = Path(__file__).with_name("bc_houou.npz")
 NETS_DIR = Path(__file__).with_name("nets")  # packaged small networks: seats ``net:NAME``
-#: networks trained on Tenhou games: the full app only. Tenhou's terms do not allow its logs
-#: in services that don't need Tenhou, so the website leaves these (and BC_HOUOU) out.
-APP_NETS_DIR = Path(__file__).with_name("nets_app")
-WEB_REVIEW_NET = "heuristic-clone"  # the website's review screener (learned from a bot)
 NEG = -1e9
 
 
@@ -132,23 +128,16 @@ class NumpyPolicyAgent(Agent):
 
 
 def net_path(name: str) -> Path:
-    """``net:NAME`` -> the packaged ``nets/NAME.npz`` (or ``nets_app/NAME.npz``); a name
-    with a slash or ending in ``.npz`` is a file path."""
+    """``net:NAME`` -> the packaged ``nets/NAME.npz``; a name with a slash or ending in
+    ``.npz`` is a file path."""
     if name.endswith(".npz") or "/" in name:
         return Path(name)
-    app = Path(APP_NETS_DIR) / f"{name}.npz"
-    return app if app.is_file() else Path(NETS_DIR) / f"{name}.npz"
-
-
-def is_app_only(name: str) -> bool:
-    """Trained on Tenhou games (kept off the website)."""
-    return net_path(name).resolve().parent == Path(APP_NETS_DIR).resolve()
+    return Path(NETS_DIR) / f"{name}.npz"
 
 
 def packaged_nets() -> list[str]:
     """Seat names (``net:NAME``) of the packaged networks."""
-    paths = [*Path(NETS_DIR).glob("*.npz"), *Path(APP_NETS_DIR).glob("*.npz")]
-    return [f"net:{p.stem}" for p in sorted(paths, key=lambda p: p.stem)]
+    return [f"net:{p.stem}" for p in sorted(Path(NETS_DIR).glob("*.npz"))]
 
 
 def net_meta(name: str) -> dict:
@@ -158,17 +147,6 @@ def net_meta(name: str) -> dict:
 
 
 _LOADED: dict[str, NumpyPolicy] = {}
-
-
-def review_net(web: bool) -> NumpyPolicy:
-    """The move review's screener: the Houou network in the app; on the website one
-    learned from a bot (``WEB_REVIEW_NET``), as Houou-trained networks stay in the app."""
-    if not web:
-        return shared()
-    path = str(Path(NETS_DIR) / f"{WEB_REVIEW_NET}.npz")
-    if path not in _LOADED:
-        _LOADED[path] = NumpyPolicy.load(path)
-    return _LOADED[path]
 
 
 def set_temperature(path: str | Path, t: float) -> None:
