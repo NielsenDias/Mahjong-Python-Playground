@@ -154,8 +154,10 @@ never imports them.
 
 ### Learning interface (M4)
 
-- **Encoding (`encode.py`):** 49 tile planes x 34 plus 31 scalars (1697 floats). Six
-  oracle planes are optional: other hands, ura dora and the remaining wall. Seats are
+- **Encoding (`encode.py`):** 49 tile planes x 34 plus 31 scalars (1697 floats). 13
+  oracle planes are optional (cheater networks, oracle training): other hands, ura dora,
+  the remaining wall, the next draw, this seat's next four draws and each opponent's
+  winning tiles. Seats are
   relative to the observer. Features are written into a zeroed `array('f')` and copied
   into the caller's numpy buffer (~25 us per observation in CPython). A leak test
   scrambles every piece of hidden information and checks that the encoding is unchanged.

@@ -392,6 +392,32 @@ spread from 1687 (the Turtle) to 1762 (the Riichi Machine). In 60 games each aga
 heuristic bots, the Caller takes 16% of the calls it is offered and the Purist 8% (BC: 12%);
 the Riichi Machine declares every riichi it can, the Silent One 22% (BC: 48%).
 
+#### Cheating networks
+
+Ground truth for cheat flagging (#92), and a look at how far cheating goes. Cheaters read
+what nobody may see (the other hands, the wall, the ura dora) straight from the game
+state; honest observations never include it.
+
+- **The teacher** (`train/cheater.py`, bots `cheat-houou` and `cheat-houou-sometimes`,
+  tier 5) plays the Houou network and overrules it with hidden information: a win is
+  always taken, a discard (or riichi, or kan) never deals into an actual wait when another
+  move doesn't, close discards are decided by which one its real next draws improve
+  soonest, and it skips a call when one of its next two draws would win. The
+  "sometimes" version cheats on a quarter of its moves. Against three Houou networks
+  (2.5 = even) the full teacher averages 2.16, the occasional one 2.33.
+- **The cheater network** (`net:cheater`, "Cheater: sees everything") is the Houou network
+  widened with 13 hidden-information input planes (other hands, ura dora, the live wall,
+  this seat's next four draws, each opponent's winning tiles; zero-initialised, so it
+  starts honest) and trained on the teacher's moves:
+  `mahjong-bc fabricate cheater` then `mahjong-bc train ... --resume runs/bc1/best.pt --oracle`.
+- **The occasional cheater** (`net:cheater-sometimes`) is a mix seat: a seeded coin per
+  decision plays the cheater network (25 %) or the honest Houou network, and records
+  which (`python -m mahjong_playground.train.numpy_net mix OUT PARTNER RATE`).
+
+`scripts/cheaters.sh` runs it all (resumable `systemd-run --user` unit, `logs/cheaters.log`).
+In the GUI a cheater's Last moves panel is computed from hidden information, so its hints
+reveal hidden tiles; its description says so.
+
 ### C++ core (optional)
 
 ```bash
