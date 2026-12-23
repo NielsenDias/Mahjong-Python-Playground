@@ -143,9 +143,18 @@ class NumpyPolicyAgent(Agent):
                           "policy": [[int(i), round(float(p[i]), 3)] for i in top]}  # fmt: skip
         t = self.net.temperature
         if t <= 0:
-            return int(np.argmax(p))
-        q = np.where(m[0], np.exp((z - z.max()) / t), 0.0)
-        return int(self.rng.choice(NUM_ACTIONS, p=q / q.sum()))
+            move = int(np.argmax(p))
+        else:
+            q = np.where(m[0], np.exp((z - z.max()) / t), 0.0)
+            move = int(self.rng.choice(NUM_ACTIONS, p=q / q.sum()))
+        if self.net.oracle:  # cheaters never deal in when another move doesn't
+            from .cheater import guard
+
+            safe = guard(obs._s, obs.player, mask, p, move)
+            if safe != move:
+                self.last_info["guarded"] = move
+                move = safe
+        return move
 
 
 def net_path(name: str) -> Path:

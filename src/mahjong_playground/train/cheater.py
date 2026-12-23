@@ -13,7 +13,8 @@ decisions, reads what nobody may see through ``obs._s`` (the live game state):
 3. it skips a call when one of its next two draws (without the call) would win.
 
 It is ground truth for cheat flagging and the teacher of the cheater network
-(``mahjong-bc fabricate cheater``). Every choice is seeded.
+(``mahjong-bc fabricate cheater``). Every choice is seeded. The networks it teaches play
+with :func:`guard`, the same deal-in and riichi checks without the wall peek.
 """
 
 from __future__ import annotations
@@ -79,6 +80,40 @@ def locked_deal_in(st: GameState, p: int, tile: int, horizon: int = RIICHI_SEES)
             if hit:
                 return True
     return True  # no win in sight: the lock could last
+
+
+def riichi_ok(st: GameState, p: int) -> bool:
+    """Is there a riichi discard that deals into nobody, now or while locked?"""
+    c = st.clone()
+    c.step(p, RIICHI, False)
+    follow = c.legal_actions(p)
+    return any(not deals_in(c, p, a) and not locked_deal_in(st, p, tile_of(a))
+               for a in range(DISCARD_AKA + 3) if follow >> a & 1)  # fmt: skip
+
+
+def guard(st: GameState, p: int, mask: int, probs: np.ndarray, move: int) -> int:
+    """The cheater networks' safety check: keep ``move`` unless it deals in (now, or by
+    locking the hand in a riichi :func:`locked_deal_in` distrusts); then play the
+    network's most likely move that doesn't. Calls pass (their discard is checked)."""
+    if st.phase == CALL:
+        return move
+    discards = [a for a in range(DISCARD_AKA + 3) if mask >> a & 1]
+    if not discards:
+        return move
+    if move == RIICHI:
+        if riichi_ok(st, p):
+            return move
+    elif move not in discards:
+        if not deals_in(st, p, move):
+            return move  # kan, kyuushu ... that deal into nobody
+    elif not deals_in(st, p, move) and not (
+        st.riichi_declaring and locked_deal_in(st, p, tile_of(move))
+    ):
+        return move
+    safe = [a for a in discards if not deals_in(st, p, a)]
+    if st.riichi_declaring:
+        safe = [a for a in safe if not locked_deal_in(st, p, tile_of(a))] or safe
+    return max(safe, key=lambda a: probs[a]) if safe else move
 
 
 def peek(st: GameState, p: int, action: int) -> float:
@@ -157,11 +192,7 @@ class CheatTeacher(Agent):
         if not discards:
             return honest
         if honest == RIICHI:
-            c = st.clone()
-            c.step(p, RIICHI, False)
-            follow = c.legal_actions(p)
-            if any(not deals_in(c, p, a) and not locked_deal_in(st, p, tile_of(a))
-                   for a in range(DISCARD_AKA + 3) if follow >> a & 1):  # fmt: skip
+            if riichi_ok(st, p):
                 return RIICHI
             # a trapped riichi: stay dama and pick a discard below
         elif honest not in discards and not deals_in(st, p, honest):

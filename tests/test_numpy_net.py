@@ -284,3 +284,61 @@ def test_cheater_networks_never_decline_a_win(tmp_path):
     a = NumpyPolicyAgent(NumpyPolicy.load(_pass_loving(tmp_path / "p.npz")))
     a.reset(0)
     assert a.act(Observation(st, 0), st.legal_actions(0)) == 77
+
+
+def _loving(path, action, oracle=True):
+    """A tiny network whose top move is always ``action`` when legal."""
+    tiny_npz(path, oracle=oracle)
+    with np.load(path) as z:
+        d = {k: z[k] for k in z.files}
+    d["pi.bias"] = np.zeros(NUM_ACTIONS, np.float32)
+    d["pi.bias"][action] = 50.0
+    np.savez_compressed(path, **d)
+    return path
+
+
+def _first_move(npz, st, p=0):
+    from mahjong_playground.observation import Observation
+    from mahjong_playground.train.numpy_net import NumpyPolicy, NumpyPolicyAgent
+
+    a = NumpyPolicyAgent(NumpyPolicy.load(npz))
+    a.reset(p)
+    return a.act(Observation(st, p), st.legal_actions(p))
+
+
+def test_cheater_network_never_discards_into_a_wait(tmp_path):
+    # the dealer holds 3p and 9s; seat 1 waits on 3p / 6p; both networks love 3p
+    from mahjong_playground.actions import DISCARD
+    from mahjong_playground.engine import GameState
+    from mahjong_playground.testing import make_wall
+
+    st = GameState()
+    st.new_round(wall=make_wall(["3p9s1234m5678m11z", "234m567m345s45p88s"]))
+    p3 = DISCARD + 9 + 2
+    assert _first_move(_loving(tmp_path / "h.npz", p3, oracle=False), st) == p3  # honest
+    assert _first_move(_loving(tmp_path / "c.npz", p3), st) != p3  # cheater
+
+
+def test_cheater_network_skips_a_riichi_that_traps_it(tmp_path):
+    from test_cheater import _riichi_state
+
+    from mahjong_playground.actions import RIICHI
+
+    npz = _loving(tmp_path / "r.npz", RIICHI)
+    assert _first_move(npz, _riichi_state("3p")) != RIICHI  # must throw 3p into seat 1
+    assert _first_move(npz, _riichi_state("8s")) == RIICHI  # tsumo on the next draw
+
+
+def test_cheater_network_never_deals_in(tmp_path):
+    # a random oracle network: every deal-in it would make is caught, riichi included
+    from mahjong_playground.agents import HeuristicAgent
+    from mahjong_playground.runner import play_game
+    from mahjong_playground.train.numpy_net import NumpyPolicy, NumpyPolicyAgent
+
+    net = NumpyPolicy.load(tiny_npz(tmp_path / "c.npz"))
+    deal_ins = 0
+    for g in range(12):
+        seat = NumpyPolicyAgent(net, seed=g)
+        game, _ = play_game([seat, HeuristicAgent(), HeuristicAgent(), HeuristicAgent()], seed=g)
+        deal_ins += sum(h[3].kind == "ron" and h[3].loser == 0 for h in game.history)
+    assert deal_ins == 0
