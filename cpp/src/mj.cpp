@@ -1486,6 +1486,21 @@ void encode(const GameState& st, int p, bool oracle, float* out) {
     int b = o + 4 * 34;
     for (int i = st.live_pos; i < st.live_end; i++) buf[b + (st.wall[i] >> 2)] += 1.0f;
     if (st.live_pos < st.live_end) buf[o + 5 * 34 + (st.wall[st.live_pos] >> 2)] = 1.0f;
+    // this seat's next 4 draws if nobody calls (encode.own_draws)
+    int i = st.live_pos + ((p - st.turn - 1) % 4 + 4) % 4;
+    for (int k = 0; k < 4 && i < st.live_end; k++, i += 4)
+      buf[o + (6 + k) * 34 + (st.wall[i] >> 2)] = 1.0f;
+    for (int r = 1; r <= 3; r++) {
+      int q = (p + r) % 4;
+      int n = 0;
+      for (int t = 0; t < 34; t++) n += st.counts[q][t];
+      if (n % 3 != 1) continue;
+      int k[4];
+      for (int s = 0; s < 4; s++) k[s] = st.keys[q][s];
+      uint64_t w = waits(st.counts[q], k, st.nmelds[q] == 0);
+      for (int t = 0; t < 34; t++)
+        if (w >> t & 1) buf[o + (9 + r) * 34 + t] = 1.0f;
+    }
   }
   float* sc = out + n;
   sc[(p - st.dealer + 4) % 4] = 1.0f;

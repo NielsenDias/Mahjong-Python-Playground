@@ -278,6 +278,8 @@ fieldset.seg label:has(input:focus-visible) { outline: 3px solid var(--brass); }
 #rv-chart-svg { width: 100%; max-width: 760px; height: auto; display: block; }
 #rv-chart-svg .bar { fill: var(--felt); }
 #rv-chart-svg .bar.net { fill: var(--brass); }
+#rv-chart-svg .bar.cheat { fill: #a33; }
+.cheat-tag { font-size: 0.75em; color: #fff; background: #a33; border-radius: 3px; padding: 0 0.35em; }
 #rv-chart-svg .lbl { font: 11px var(--sans); fill: var(--ink); }
 #rv-chart-svg .val { font: 11px var(--sans); fill: var(--muted); font-variant-numeric: tabular-nums; }
 table.h2h { border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }

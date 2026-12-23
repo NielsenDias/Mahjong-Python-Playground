@@ -57,6 +57,11 @@ NET_TEXT = (
 )
 
 
+CHEATER_TIER = 5  # arena/bots/cheaters.py
+CHEATER_NOTE = ("This bot sees everything: other hands and the wall. Its move hints (Last "
+                "moves) are computed from that, so they reveal hidden tiles.")  # fmt: skip
+
+
 def network_label(name: str) -> str:
     if name.startswith("net:"):
         from ..train.numpy_net import net_meta
@@ -80,8 +85,10 @@ def network_description(name: str) -> str:
     if name.startswith("net:"):
         from ..train.numpy_net import net_meta
 
-        desc = net_meta(_path(name))["desc"]
-        return f"{desc}\n\n{NET_TEXT}" if desc else NET_TEXT
+        meta = net_meta(_path(name))
+        desc = meta["desc"]
+        text = f"{desc}\n\n{NET_TEXT}" if desc else NET_TEXT
+        return f"{text}\n\n{CHEATER_NOTE}" if meta["label"].startswith("Cheater") else text
     text = MORTAL_TEXT if name.startswith("mortal:") else CKPT_TEXT
     return f"{text}\n\nWeights: {_path(name)}"
 
@@ -146,6 +153,10 @@ def seat_catalog(extra: list[str], ratings: dict[str, int]) -> list[dict]:
                     "available": ok, "reason": why})  # fmt: skip
     web = sys.platform == "emscripten"
     for e in out:
+        # cheaters (tier 5 bots, "Cheater: ..." networks) read hidden information
+        e["cheater"] = e["tier"] == CHEATER_TIER or e["label"].startswith("Cheater")
+        if e["tier"] == CHEATER_TIER:
+            e["long"] = f"{e['long']}\n\n{CHEATER_NOTE}"
         e["elo"] = ratings.get(BC_HOUOU_SOURCE if e["name"] == BC_HOUOU else e["name"])
         e["note"] = "" if e["available"] else ("app only" if web else "unavailable")
         e["band"] = skill_band(e["elo"])

@@ -5,8 +5,17 @@ A player's observation is written into a preallocated float32 buffer laid out as
 relative to the observer (0 = self, 1 = right / next, 2 = across, 3 = left).
 
 Only information the player is allowed to see is read. ``oracle=True`` appends
-``ORACLE_PLANES`` planes of hidden information (other hands, ura dora, remaining wall)
-for oracle-guided training.
+``ORACLE_PLANES`` planes of hidden information, for oracle-guided training and the
+cheater networks (planes after the 49 public ones):
+
+==========  ==============================================================
+o+0..2      relative seat 1..3: closed hand (counts)
+o+3         ura dora indicators (counts)
+o+4         live wall (counts)
+o+5         the next tile drawn (one-hot)
+o+6..9      this seat's next 4 draws if nobody calls, in order (one-hot each)
+o+10..12    relative seat 1..3: its winning tiles when its hand is 3n+1
+==========  ==============================================================
 
 Tile planes (34 wide each):
 
@@ -36,11 +45,13 @@ from array import array
 import numpy as np
 
 from .engine import CALL, F_CALLED, F_RIICHI, F_TSUMOGIRI, SELF, GameState
+from .hand import waits
 from .scoring import meld_types
 
 NUM_PLANES = 49
 NUM_SCALARS = 31
-ORACLE_PLANES = 6
+ORACLE_PLANES = 13
+OWN_DRAWS = 4
 RECENT = 5
 
 
@@ -54,6 +65,17 @@ _DORA = tuple(_dora(i) for i in range(34))
 _MELD_TYPES = {(k, t): tuple(meld_types(k, t)) for k in range(5) for t in range(34)}
 # flat plane indices for a hand count: count k sets planes 0..k-1 at column t
 _HAND_IDX = tuple(tuple(tuple(j * 34 + t for j in range(k)) for k in range(5)) for t in range(34))
+
+
+def own_draws(st: GameState, p: int, k: int = OWN_DRAWS) -> list[int]:
+    """Wall tile ids seat ``p`` draws next if nobody calls (rinshan draws aside): the
+    next drawer is the seat after ``st.turn``, then every fourth live tile."""
+    i = st.live_pos + (p - st.turn - 1) % 4
+    out = []
+    while len(out) < k and i < st.live_end:
+        out.append(st.wall[i])
+        i += 4
+    return out
 
 
 def obs_size(oracle: bool = False) -> int:
@@ -153,6 +175,15 @@ class Encoder:
                 buf[b + (w[i] >> 2)] += 1.0
             if lp < le:
                 buf[o + 5 * 34 + (w[lp] >> 2)] = 1.0
+            for i, tid in enumerate(own_draws(st, p)):
+                buf[o + (6 + i) * 34 + (tid >> 2)] = 1.0
+            for r in (1, 2, 3):
+                q = (p + r) % 4
+                cq = st.counts[q]
+                if sum(cq) % 3 == 1:
+                    b = o + (9 + r) * 34
+                    for t in waits(cq, list(st.keys[q]), not st.melds[q]):
+                        buf[b + t] = 1.0
 
         n = self._n
         # scalars

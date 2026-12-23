@@ -248,7 +248,7 @@ class Game {
 };
 
 // --- observation encoding (encode.py) ----------------------------------------------------
-constexpr int NUM_PLANES = 49, NUM_SCALARS = 31, ORACLE_PLANES = 6;
+constexpr int NUM_PLANES = 49, NUM_SCALARS = 31, ORACLE_PLANES = 13;
 int obs_size(bool oracle);
 void encode(const GameState& st, int p, bool oracle, float* out);
 

@@ -598,6 +598,35 @@ def test_views_carry_the_round():
         raise AssertionError("no round ended")
 
 
+def test_gui_session_with_cheater_seat(tmp_path, monkeypatch):
+    from test_numpy_net import tiny_npz
+
+    from mahjong_playground.train import numpy_net
+
+    tiny_npz(tmp_path / "cheat.npz", label="Cheater: sees everything", desc="sees all")
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
+    s = Session()
+    s.new({"seed": 2, "seats": ["human", "net:cheat", "heuristic", "heuristic"]})
+    play_out(s)
+    assert s.game.over
+    (e,) = [e for e in seats.seat_catalog([], {}) if e["name"] == "net:cheat"]
+    assert "sees everything" in e["long"] and "reveal hidden tiles" in e["long"]
+
+
+def test_catalog_marks_cheaters(tmp_path, monkeypatch):
+    # Elo World rows of cheaters carry a mark (cheating-networks design)
+    from test_numpy_net import tiny_npz
+
+    from mahjong_playground.train import numpy_net
+
+    tiny_npz(tmp_path / "cheat.npz", label="Cheater: sees everything")
+    tiny_npz(tmp_path / "honest.npz", oracle=False, label="Network: honest")
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
+    cat = {e["name"]: e for e in seats.seat_catalog([], {})}
+    assert cat["net:cheat"]["cheater"] and cat["cheat-houou"]["cheater"]
+    assert not cat["net:honest"]["cheater"] and not cat["heuristic"]["cheater"]
+
+
 def test_round_end_names_its_own_round_for_review_marks():
     # the finished hand stays on the table after the game counts the next round; its review
     # marks (tagged with the round they were made in) must still match it

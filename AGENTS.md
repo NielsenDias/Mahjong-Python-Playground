@@ -21,7 +21,7 @@ Main pieces:
 | C++ core | `cpp/src/` + `native.py` | line-by-line port: engine, scorer, vector env, native heuristic, Monte Carlo odds |
 | Agents & logs | `agents.py`, `observation.py`, `runner.py`, `log.py` | `Agent.act(obs, mask)`, deterministic replays from seed + actions |
 | RL interface | `encode.py`, `env.py`, `pz.py`, `rewards.py`, `evaluate.py` | 1697-float observations, vector envs, PettingZoo |
-| Training | `train/` | policy net, PPO (`mahjong-train`), league PPO (`mahjong-league`), behaviour cloning (`mahjong-bc`), network ladder (teachers, styles; `scripts/networks*.sh`) |
+| Training | `train/` | policy net, PPO (`mahjong-train`), league PPO (`mahjong-league`), behaviour cloning (`mahjong-bc`), network ladder (teachers, styles; `scripts/networks*.sh`), cheating networks (`cheater.py`, oracle planes; `scripts/cheaters.sh`) |
 | Elo World | `arena/` | ~100 personality and plus bots, duplicate tournaments, Bradley-Terry Elo, reports, PDF profiles |
 | Interop | `importers/`, `exporters/`, `mjai.py`, `mjai_bots.py` | tenhou.net/6, Tenhou mjlog (complete walls from the shuffle seed) + mjai import and export, fetch by link/ID, Mortal as a bot |
 | Front ends | `web/` (GUI), `site/` (website), `tui.py` | play-testing any bot or network, replays, win odds, Elo World results tab, Analyze tab (wall favour of pasted walls and logs), move review (blunder / mistake / brilliant marks); the same GUI on GitHub Pages in Pyodide |
@@ -116,9 +116,11 @@ Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playg
 | `~/Documents/git/ext/Mortal/` | Mortal source with built `mortal/libriichi.so` (set `MORTAL_DIR` to `.../Mortal/mortal`) |
 | `~/Documents/git/ext/weights/` | Mortal checkpoints: `mortal_582500.pth` (v4), `mortal3.pth` (v3) |
 
-Current Elo World (2026-12-23, 128 bots with the network ladder, 1.09M games, no Mortal yet):
-style nets on top (`net:style-riichi` 1762), BC `runs/bc1/best.pt` 1735, heuristic-plus 1702;
-the teacher ladder spans 1651 (`net:steady`) to 1285 (`net:beginner`); PPO 1248.
+Current Elo World (2026-12-23, 132 bots with the network ladder and the cheaters, 1.11M
+games, no Mortal yet): cheaters on top (`cheat-houou` 1830, `net:cheater` 1790), then the
+style nets (`net:style-riichi` 1753), occasional cheaters 1738, BC `runs/bc1/best.pt` 1726,
+heuristic-plus 1693; the teacher ladder spans 1642 (`net:steady`) to 1276
+(`net:beginner`); PPO 1238.
 Earlier run with Mortal (2026-12-20, 64 bots, 3 seeds): Mortal v4 1837, Mortal v3 1800, BC 1778.
 
 ## Operating notes

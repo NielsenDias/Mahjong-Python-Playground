@@ -129,3 +129,21 @@ def test_training_against_native_bots(tmp_path):
                     threads=1, save_every=0, eval_every=0, tonpuusen=True, bots=3)  # fmt: skip
     train(cfg, str(tmp_path / "run"), log=lambda *_: None)
     assert (tmp_path / "run" / "last.pt").exists()
+
+
+def test_widened_net_matches_the_honest_one():
+    # cheater networks start as the honest one: the oracle inputs get zero weights
+    from mahjong_playground.encode import NUM_PLANES, NUM_SCALARS, ORACLE_PLANES
+    from mahjong_playground.train.model import widen_to_oracle
+
+    torch.manual_seed(0)
+    net = PolicyNet(NetConfig(channels=8, blocks=1, hidden=16)).eval()
+    wide = widen_to_oracle(net).eval()
+    assert wide.cfg.oracle and wide.cfg.channels == 8
+    pub, orc = NUM_PLANES * 34, ORACLE_PLANES * 34
+    x = torch.rand(5, pub + NUM_SCALARS)
+    xo = torch.cat([x[:, :pub], torch.rand(5, orc), x[:, pub:]], 1)
+    m = torch.ones(5, NUM_ACTIONS, dtype=torch.bool)
+    a, va = net(x, m)
+    b, vb = wide(xo, m)
+    assert torch.allclose(a, b, atol=1e-5) and torch.allclose(va, vb, atol=1e-5)

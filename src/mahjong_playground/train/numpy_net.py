@@ -13,8 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
-from ..actions import NUM_ACTIONS
+from ..actions import NUM_ACTIONS, RON, TSUMO
 from ..agents import Agent
+from ..config import DEFAULT_RULES, RuleConfig
 from ..encode import NUM_PLANES, ORACLE_PLANES, Encoder
 
 BC_HOUOU = Path(__file__).with_name("bc_houou.npz")
@@ -56,7 +57,17 @@ class NumpyPolicy:
             oracle = bool(z["cfg_oracle"])
             blocks = int(z["cfg_blocks"])
             temp = float(z["cfg_temperature"]) if "cfg_temperature" in z.files else 0.0
-        return cls(w, NUM_PLANES + (ORACLE_PLANES if oracle else 0), blocks, path, temp)
+        planes = NUM_PLANES + (ORACLE_PLANES if oracle else 0)
+        if w["stem.weight"].shape[1] != planes:
+            raise ValueError(f"{path}: the network takes {w['stem.weight'].shape[1]} input "
+                             f"planes, this version encodes {planes} (oracle planes changed; "
+                             "re-export or retrain it)")  # fmt: skip
+        return cls(w, planes, blocks, path, temp)
+
+    @property
+    def oracle(self) -> bool:
+        """Sees the hidden-information planes (a cheater network)."""
+        return self.planes > NUM_PLANES
 
     def forward(self, x: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """``(logits (B, 81), value (B,))`` for observations ``x`` (B, obs) and legal
@@ -104,21 +115,31 @@ class NumpyPolicyAgent(Agent):
     def __init__(self, net: NumpyPolicy | None = None, seed: int = 0) -> None:
         self.net = net or shared()
         self.rng = np.random.default_rng(seed)
-        self.enc = Encoder(oracle=False)
+        self.enc = Encoder(oracle=self.net.oracle)  # cheaters read the whole game state
         self.buf = np.zeros(self.enc.size, np.float32)
         self.last_info = None
 
-    def act(self, obs, mask: int) -> int:
-        if not mask & (mask - 1):
-            return mask.bit_length() - 1
+    def evaluate(self, obs, mask: int) -> tuple[np.ndarray, float, np.ndarray]:
+        """(probabilities over the 81 actions, value, raw logits) for this decision."""
         x = self.enc.encode_obs(obs, self.buf)
         m = np.array([[mask >> a & 1 for a in range(NUM_ACTIONS)]], bool)
         logits, v = self.net.forward(x[None], m)
         z = logits[0] - logits[0].max()
         p = np.where(m[0], np.exp(z), 0.0)
         p /= p.sum()
+        return p, float(v[0]), logits[0]
+
+    def act(self, obs, mask: int) -> int:
+        if not mask & (mask - 1):
+            return mask.bit_length() - 1
+        if self.net.oracle:  # cheaters never decline a win
+            for win in (TSUMO, RON):
+                if mask >> win & 1:
+                    return win
+        p, v, z = self.evaluate(obs, mask)
+        m = np.array([[mask >> a & 1 for a in range(NUM_ACTIONS)]], bool)
         top = np.argsort(-p)[:3]
-        self.last_info = {"value": round(float(v[0]), 3),
+        self.last_info = {"value": round(v, 3),
                           "policy": [[int(i), round(float(p[i]), 3)] for i in top]}  # fmt: skip
         t = self.net.temperature
         if t <= 0:
@@ -158,11 +179,72 @@ def set_temperature(path: str | Path, t: float) -> None:
     _LOADED.pop(str(path), None)
 
 
-def net_agent(name: str, seed: int = 0) -> NumpyPolicyAgent:
-    """A seat played by the numpy network ``name`` (see :func:`net_path`)."""
+class MixAgent(Agent):
+    """The occasional cheater: on each decision with a choice, a seeded coin picks the
+    ``cheat`` seat (share ``rate``) or the ``honest`` one. ``last_info["cheated"]`` says
+    which played (ground truth for cheat flagging)."""
+
+    def __init__(self, honest: Agent, cheat: Agent, rate: float, seed: int = 0) -> None:
+        import random
+
+        self.honest, self.cheat, self.rate = honest, cheat, rate
+        self.rng = random.Random(seed)
+        self.last_info = None
+
+    def reset(self, seat: int, rules: RuleConfig = DEFAULT_RULES) -> None:
+        super().reset(seat, rules)
+        self.honest.reset(seat, rules)
+        self.cheat.reset(seat, rules)
+
+    def act(self, obs, mask: int) -> int:
+        if not mask & (mask - 1):
+            return mask.bit_length() - 1
+        cheated = self.rng.random() < self.rate
+        seat = self.cheat if cheated else self.honest
+        move = seat.act(obs, mask)
+        self.last_info = {**(seat.last_info or {}), "cheated": cheated}
+        return move
+
+
+def make_mix(out: str | Path, partner: str, rate: float, label: str = "",
+             desc: str = "") -> None:  # fmt: skip
+    """Write a mix seat: the Houou network, playing the network ``partner`` (a packaged
+    name or a path) on a share ``rate`` of its decisions. No weights of its own."""
+    np.savez_compressed(out, cfg_mix=partner, cfg_mix_rate=np.float32(rate),
+                        cfg_label=label, cfg_desc=desc)  # fmt: skip
+
+
+def net_agent(name: str, seed: int = 0) -> Agent:
+    """A seat played by the numpy network ``name`` (see :func:`net_path`); a mix file
+    (:func:`make_mix`) gives a :class:`MixAgent`."""
     path = str(net_path(name))
-    if path not in _LOADED:
-        _LOADED[path] = NumpyPolicy.load(path)
-    agent = NumpyPolicyAgent(_LOADED[path], seed)
+    with np.load(path) as z:
+        mix = (str(z["cfg_mix"]), float(z["cfg_mix_rate"])) if "cfg_mix" in z.files else None
+    if mix:
+        honest = NumpyPolicyAgent(shared(), seed)
+        agent: Agent = MixAgent(honest, net_agent(mix[0], seed), mix[1], seed)
+    else:
+        if path not in _LOADED:
+            _LOADED[path] = NumpyPolicy.load(path)
+        agent = NumpyPolicyAgent(_LOADED[path], seed)
     agent.name = f"net:{name}"
     return agent
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="packaged numpy networks")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("mix", help="write a mix seat (the occasional cheater)")
+    m.add_argument("out")
+    m.add_argument("partner", help="packaged network name or .npz path")
+    m.add_argument("rate", type=float)
+    m.add_argument("--label", default="")
+    m.add_argument("--desc", default="")
+    a = ap.parse_args(argv)
+    make_mix(a.out, a.partner, a.rate, a.label, a.desc)
+
+
+if __name__ == "__main__":
+    main()
