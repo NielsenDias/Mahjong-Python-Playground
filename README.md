@@ -414,6 +414,14 @@ state; honest observations never include it.
   decision plays the cheater network (25 %) or the honest Houou network, and records
   which (`python -m mahjong_playground.train.numpy_net mix OUT PARTNER RATE`).
 
+The cheater network copies the teacher's moves 88.5 % of the time (discards 85.7 %, calls
+98.5 %). Elo World with the cheaters (2026-12-23, 132 bots, 1.11M games, Mortal not yet
+placed): the teacher `cheat-houou` is first at 1830 with a 1.4 % deal-in rate, the
+cheater network second at 1790 (deal-in 3.5 %), both above every honest bot (best: the
+Riichi Machine, 1753, deal-in 9.5 %). The occasional cheaters (both 1738) sit just above BC
+(1726) among the style networks: peeking at a quarter of the moves buys little, which is
+what makes that kind of cheating hard to spot.
+
 `scripts/cheaters.sh` runs it all (resumable `systemd-run --user` unit, `logs/cheaters.log`).
 In the GUI a cheater's Last moves panel is computed from hidden information, so its hints
 reveal hidden tiles; its description says so.

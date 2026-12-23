@@ -116,9 +116,11 @@ Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playg
 | `~/Documents/git/ext/Mortal/` | Mortal source with built `mortal/libriichi.so` (set `MORTAL_DIR` to `.../Mortal/mortal`) |
 | `~/Documents/git/ext/weights/` | Mortal checkpoints: `mortal_582500.pth` (v4), `mortal3.pth` (v3) |
 
-Current Elo World (2026-12-23, 128 bots with the network ladder, 1.09M games, no Mortal yet):
-style nets on top (`net:style-riichi` 1762), BC `runs/bc1/best.pt` 1735, heuristic-plus 1702;
-the teacher ladder spans 1651 (`net:steady`) to 1285 (`net:beginner`); PPO 1248.
+Current Elo World (2026-12-23, 132 bots with the network ladder and the cheaters, 1.11M
+games, no Mortal yet): cheaters on top (`cheat-houou` 1830, `net:cheater` 1790), then the
+style nets (`net:style-riichi` 1753), occasional cheaters 1738, BC `runs/bc1/best.pt` 1726,
+heuristic-plus 1693; the teacher ladder spans 1642 (`net:steady`) to 1276
+(`net:beginner`); PPO 1238.
 Earlier run with Mortal (2026-12-20, 64 bots, 3 seeds): Mortal v4 1837, Mortal v3 1800, BC 1778.
 
 ## Operating notes
