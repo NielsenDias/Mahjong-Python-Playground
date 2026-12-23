@@ -605,6 +605,31 @@ DESCRIPTIONS: dict[str, str] = {
         "instead of the best one, which can also skip a riichi or a kan it would have "
         "declared.\n\n" + _HEUR + " " + _HEUR_FOLD
     ),
+    # tier 5: cheaters, a reference for cheat flagging (#92)
+    "cheat-houou": (
+        "A cheater: the Houou behaviour-cloning network with every hidden tile in view. "
+        "It always takes a win it is offered. When it discards, it first removes every "
+        "tile that would deal into an opponent's hand; it looks ahead through riichi and "
+        "closed kans, so it never throws itself into a forced deal-in later. Among the "
+        "remaining tiles that the honest network rates at least a fifth as highly as its "
+        "favourite, it picks the one whose next six own draws (read off the wall, assuming "
+        "nobody calls) lower its shanten soonest. It also skips a chi, pon or open kan when one of "
+        "its next two draws would win the hand anyway.\n\n"
+        "Everything else (riichi, calls, kans) follows the honest Houou network, so its "
+        "style looks like Houou's; the edge shows up as a deal-in rate of zero and "
+        "suspiciously lucky discards. It is here to measure how far an undetected cheater "
+        "climbs, and as the reference for cheat flagging."
+    ),
+    "cheat-houou-sometimes": (
+        "The occasional cheater: the same rules as cheat-houou, but it only cheats on "
+        "about a quarter of its decisions, picked by a seeded roll each time it has a "
+        "real choice. The rest of the time it plays the honest Houou network move for "
+        "move. It still always takes a win it is offered, as any honest player would.\n\n"
+        "Cheating now and then is the harder case for detection: most of its moves are "
+        "indistinguishable from an honest strong player, and the dodged deal-ins and "
+        "well-timed discards are spread thinly over a game. Comparing it with "
+        "cheat-houou shows how much of the edge survives when a cheater holds back."
+    ),
 }
 
 

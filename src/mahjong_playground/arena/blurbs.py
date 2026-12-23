@@ -313,6 +313,21 @@ BLURBS: dict[str, tuple[str, str, str]] = {
         "Most of the time it is the heuristic bot.",
         "Each deal-in triggers more random play, which leads to more deal-ins.",
     ),
+    # tier 5: cheaters (they read hidden tiles; a reference for cheat flagging, #92)
+    "cheat-houou": (
+        "The Houou network, but it sees every hand and the wall: never deals in, "
+        "and picks the discard that the next few draws will reward.",
+        "Perfect safety and knowing your own next draws is a huge edge; it shows how "
+        "far ahead an undetected cheater would sit.",
+        "It still plays the honest network's style, so its hand building is no better "
+        "than Houou's; bad walls still lose.",
+    ),
+    "cheat-houou-sometimes": (
+        "The same cheater, but it only peeks on about a quarter of its decisions and "
+        "plays the honest Houou network otherwise.",
+        "Occasional cheating is harder to spot and still dodges many deal-ins.",
+        "Most of its moves are honest, so most of the edge is gone.",
+    ),
 }
 
 BLURBS.update(
