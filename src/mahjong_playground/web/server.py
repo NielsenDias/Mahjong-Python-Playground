@@ -278,6 +278,7 @@ class Session:
             pre.step(p, a, validate=False)
             r = pre.result
             self.round_end = {
+                "round": n,  # the finished hand's round (move review marks), not the next one
                 "state": state_view(pre, self.viewer(), True),
                 "result": {
                     "kind": r.kind,
@@ -507,7 +508,8 @@ class Session:
             last = {"seat": p, "name": action_name(a)}
             if r is not None:
                 st.step(p, a, validate=False)
-                result = {"kind": r.kind, "winners": list(r.winners), "loser": r.loser,
+                result = {"round": len(g.history) - 1, "kind": r.kind,
+                          "winners": list(r.winners), "loser": r.loser,
                           "deltas": list(r.deltas), "hands": [dict(h) for h in r.hands],
                           "tenpai": list(r.tenpai), "state": state_view(st, 0, True)}  # fmt: skip
             else:

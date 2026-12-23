@@ -596,3 +596,27 @@ def test_views_carry_the_round():
             break
     else:
         raise AssertionError("no round ended")
+
+
+def test_round_end_names_its_own_round_for_review_marks():
+    # the finished hand stays on the table after the game counts the next round; its review
+    # marks (tagged with the round they were made in) must still match it
+    s = Session()
+    s.new({"seed": 1, "seats": ["heuristic"] * 4})
+    before = s.view()["round"]
+    while not s.round_end:
+        assert s.step_bot()
+    v = s.view()
+    assert v["round"] == before + 1
+    assert v["round_end"]["round"] == before
+
+    _g, log = play_game([HeuristicAgent() for _ in range(4)], seed=1)
+    s = Session()
+    s.load_replay(log.to_dict())
+    for i in range(1, len(log.actions) + 1):
+        s.seek(i)
+        v = s.view()
+        if v["round_end"]:
+            assert v["round_end"]["round"] == v["round"] - 1
+            return
+    pytest.fail("no round end in the replay")
