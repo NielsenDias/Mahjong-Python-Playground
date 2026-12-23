@@ -144,3 +144,21 @@ def test_fabricate_cheater_dataset(tmp_path):
     V = np.zeros(4000, np.float32)
     n = rep.round(0, X, M, A, V, 0)
     assert n > 0 and X[:n, 49 * 34 : 62 * 34].any()  # oracle planes filled
+
+
+def test_honest_wins_are_not_cheats(tmp_path):
+    # a win the honest network would skip is taken, but that uses no hidden information
+    from test_numpy_net import _pass_loving
+
+    from mahjong_playground.observation import Observation
+    from mahjong_playground.train.cheater import CheatTeacher
+    from mahjong_playground.train.numpy_net import NumpyPolicy
+
+    st = GameState()
+    st.new_round(wall=make_wall(["234m567m345s45p88s"], draws="6p"))  # the dealer can tsumo
+    c = CheatTeacher(0.0, seed=0, net=NumpyPolicy.load(_pass_loving(tmp_path / "p.npz")))
+    c.reset(0)
+    mask = st.legal_actions(0)
+    assert mask >> 77 & 1
+    assert c.act(Observation(st, 0), mask) == 77
+    assert c.last_info["cheated"] is False

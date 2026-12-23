@@ -42,6 +42,7 @@ const Results = (() => {
   const signed = (s) => (Number(s) > 0 ? "+" + s : s);
   const label = (b) => (catalog[b] ? catalog[b].label : b);
   const group = (b) => (catalog[b] ? catalog[b].group : "Other");
+  const cheater = (b) => Boolean(catalog[b] && catalog[b].cheater);
   const stat = (k) => STATS.find((s) => s.key === k);
 
   function cell(s, r) {
@@ -219,7 +220,7 @@ const Results = (() => {
     const shown = STATS.filter((s) => cols.has(s.key));
     const head = `<tr><th class="rank">#</th><th>Bot</th>${shown.map((s) =>
       `<th class="num" data-k="${s.key}" aria-sort="${sort.key === s.key ? (sort.dir < 0 ? "descending" : "ascending") : "none"}"><button type="button">${esc(s.label)}${sort.key === s.key ? (sort.dir < 0 ? " ▾" : " ▴") : ""}</button></th>`).join("")}</tr>`;
-    const body = rows.map((r, i) => `<tr><td class="rank">${i + 1}</td><td><button type="button" class="bot" data-b="${esc(r.bot)}">${esc(label(r.bot))}</button></td>${shown.map((s) => `<td class="num">${cell(s, r)}</td>`).join("")}</tr>`).join("");
+    const body = rows.map((r, i) => `<tr><td class="rank">${i + 1}</td><td><button type="button" class="bot" data-b="${esc(r.bot)}">${esc(label(r.bot))}</button>${cheater(r.bot) ? ' <span class="cheat-tag" title="Reads hidden information: other hands and the wall">cheater</span>' : ""}</td>${shown.map((s) => `<td class="num">${cell(s, r)}</td>`).join("")}</tr>`).join("");
     const t = $("#rv-table");
     t.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
     t.querySelectorAll("th[data-k] button").forEach((btn) => {
@@ -249,7 +250,7 @@ const Results = (() => {
       const w = Math.max(1, scale(s.get(r)));
       const txt = s.pct ? (100 * s.get(r)).toFixed(1) + "%" : chartKey === "avg_rank" ? s.get(r).toFixed(2) : String(s.get(r));
       return `<g><text x="${L - 8}" y="${y + H * 0.72}" text-anchor="end" class="lbl">${esc(label(r.bot))}</text>` +
-        `<rect x="${L}" y="${y}" width="${w.toFixed(1)}" height="${H}" rx="2" class="bar${r.bot.includes(":") ? " net" : ""}"><title>${esc(label(r.bot))}: ${txt}</title></rect>` +
+        `<rect x="${L}" y="${y}" width="${w.toFixed(1)}" height="${H}" rx="2" class="bar${cheater(r.bot) ? " cheat" : r.bot.includes(":") ? " net" : ""}"><title>${esc(label(r.bot))}: ${txt}</title></rect>` +
         `<text x="${L + w + 6}" y="${y + H * 0.72}" class="val">${txt}</text></g>`;
     }).join("");
   }

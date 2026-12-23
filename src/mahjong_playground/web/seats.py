@@ -57,6 +57,7 @@ NET_TEXT = (
 )
 
 
+CHEATER_TIER = 5  # arena/bots/cheaters.py
 CHEATER_NOTE = ("This bot sees everything: other hands and the wall. Its move hints (Last "
                 "moves) are computed from that, so they reveal hidden tiles.")  # fmt: skip
 
@@ -152,6 +153,10 @@ def seat_catalog(extra: list[str], ratings: dict[str, int]) -> list[dict]:
                     "available": ok, "reason": why})  # fmt: skip
     web = sys.platform == "emscripten"
     for e in out:
+        # cheaters (tier 5 bots, "Cheater: ..." networks) read hidden information
+        e["cheater"] = e["tier"] == CHEATER_TIER or e["label"].startswith("Cheater")
+        if e["tier"] == CHEATER_TIER:
+            e["long"] = f"{e['long']}\n\n{CHEATER_NOTE}"
         e["elo"] = ratings.get(BC_HOUOU_SOURCE if e["name"] == BC_HOUOU else e["name"])
         e["note"] = "" if e["available"] else ("app only" if web else "unavailable")
         e["band"] = skill_band(e["elo"])

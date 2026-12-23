@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..actions import NUM_ACTIONS
+from ..actions import NUM_ACTIONS, RON, TSUMO
 from ..agents import Agent
 from ..config import DEFAULT_RULES, RuleConfig
 from ..encode import NUM_PLANES, ORACLE_PLANES, Encoder
@@ -132,6 +132,10 @@ class NumpyPolicyAgent(Agent):
     def act(self, obs, mask: int) -> int:
         if not mask & (mask - 1):
             return mask.bit_length() - 1
+        if self.net.oracle:  # cheaters never decline a win
+            for win in (TSUMO, RON):
+                if mask >> win & 1:
+                    return win
         p, v, z = self.evaluate(obs, mask)
         m = np.array([[mask >> a & 1 for a in range(NUM_ACTIONS)]], bool)
         top = np.argsort(-p)[:3]

@@ -115,7 +115,8 @@ class CheatTeacher(Agent):
             if roll:
                 move = self._cheat(obs._s, obs.player, mask, probs, honest)
         top = np.argsort(-probs)[:3]
-        self.last_info = {"value": round(value, 3), "cheated": move != honest,
+        cheated = roll and move != honest and move not in (TSUMO, RON)  # wins are public
+        self.last_info = {"value": round(value, 3), "cheated": cheated,
                           "policy": [[int(i), round(float(probs[i]), 3)] for i in top]}  # fmt: skip
         return move
 

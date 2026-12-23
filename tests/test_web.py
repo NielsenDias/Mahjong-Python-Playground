@@ -611,3 +611,17 @@ def test_gui_session_with_cheater_seat(tmp_path, monkeypatch):
     assert s.game.over
     (e,) = [e for e in seats.seat_catalog([], {}) if e["name"] == "net:cheat"]
     assert "sees everything" in e["long"] and "reveal hidden tiles" in e["long"]
+
+
+def test_catalog_marks_cheaters(tmp_path, monkeypatch):
+    # Elo World rows of cheaters carry a mark (cheating-networks design)
+    from test_numpy_net import tiny_npz
+
+    from mahjong_playground.train import numpy_net
+
+    tiny_npz(tmp_path / "cheat.npz", label="Cheater: sees everything")
+    tiny_npz(tmp_path / "honest.npz", oracle=False, label="Network: honest")
+    monkeypatch.setattr(numpy_net, "NETS_DIR", tmp_path)
+    cat = {e["name"]: e for e in seats.seat_catalog([], {})}
+    assert cat["net:cheat"]["cheater"] and cat["cheat-houou"]["cheater"]
+    assert not cat["net:honest"]["cheater"] and not cat["heuristic"]["cheater"]

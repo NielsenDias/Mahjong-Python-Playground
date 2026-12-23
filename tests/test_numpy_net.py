@@ -259,3 +259,28 @@ def test_oracle_seat_numpy_only(tmp_path, monkeypatch):
     t = Table([a] + [RandomAgent(seed=i) for i in range(3)], seed=1)
     t.play()
     assert t.game.over
+
+
+def _pass_loving(path):
+    """A tiny oracle network whose top move is always PASS (then TSUMO/RON last)."""
+    tiny_npz(path)
+    with np.load(path) as z:
+        d = {k: z[k] for k in z.files}
+    d["pi.bias"] = np.full(NUM_ACTIONS, 0.0, np.float32)
+    d["pi.bias"][80] = 50.0
+    d["pi.bias"][77] = d["pi.bias"][78] = -50.0
+    np.savez_compressed(path, **d)
+    return path
+
+
+def test_cheater_networks_never_decline_a_win(tmp_path):
+    from mahjong_playground.engine import GameState
+    from mahjong_playground.observation import Observation
+    from mahjong_playground.testing import make_wall
+    from mahjong_playground.train.numpy_net import NumpyPolicy, NumpyPolicyAgent
+
+    st = GameState()
+    st.new_round(wall=make_wall(["234m567m345s45p88s"], draws="6p"))  # the dealer can tsumo
+    a = NumpyPolicyAgent(NumpyPolicy.load(_pass_loving(tmp_path / "p.npz")))
+    a.reset(0)
+    assert a.act(Observation(st, 0), st.legal_actions(0)) == 77
