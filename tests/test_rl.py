@@ -231,3 +231,53 @@ def test_pettingzoo_api():
 
     api_test(env(), num_cycles=300, verbose_progress=False)
     api_test(env(episode="round", oracle=True), num_cycles=100, verbose_progress=False)
+
+
+# --- oracle planes for cheater networks (2026-12-23 cheating-networks design) ---------
+
+
+def _oracle_state(hands=None):
+    from mahjong_playground.engine import GameState
+    from mahjong_playground.testing import make_wall
+
+    st = GameState()
+    st.new_round(wall=make_wall(hands=hands or []))
+    return st
+
+
+def test_oracle_planes_count():
+    assert ORACLE_PLANES == 13
+    assert Encoder(oracle=True).size == (NUM_PLANES + 13) * 34 + NUM_SCALARS
+
+
+def test_own_draws_follow_turn_order():
+    from mahjong_playground.encode import own_draws
+
+    st = _oracle_state()
+    w, lp = st.wall, st.live_pos
+    assert st.turn == 0  # the dealer holds 14 tiles and discards next
+    assert own_draws(st, 0) == [w[lp + 3], w[lp + 7], w[lp + 11], w[lp + 15]]
+    assert own_draws(st, 1)[0] == w[lp]
+    x = Encoder(oracle=True).encode(st, 1)
+    o = NUM_PLANES * 34
+    for i, tid in enumerate(own_draws(st, 1)):
+        plane = x[o + (6 + i) * 34 : o + (7 + i) * 34]
+        assert plane.sum() == 1.0 and plane[tid >> 2] == 1.0
+
+
+def test_own_draws_stop_at_wall_end():
+    from mahjong_playground.encode import own_draws
+
+    st = _oracle_state()
+    st.live_pos = st.live_end - 2
+    for p in range(4):
+        assert len(own_draws(st, p)) <= 1
+        Encoder(oracle=True).encode(st, p)
+
+
+def test_opponent_wait_planes():
+    st = _oracle_state(["", "123m456m789s45p11z"])  # seat 1 waits on 3p / 6p
+    x = Encoder(oracle=True).encode(st, 0)
+    o = NUM_PLANES * 34
+    waits1 = x[o + 10 * 34 : o + 11 * 34]
+    assert set(np.nonzero(waits1)[0].tolist()) == {9 + 2, 9 + 5}
