@@ -215,12 +215,43 @@ def game_rounds(log):
             np.tile(rank, (len(walls), 1)), lens, acts)  # fmt: skip
 
 
+#: ``fabricate("cheater")``: the cheating teacher (train/cheater.py) in one seat, rotating
+#: with the game, against a seeded mix of honest bots and networks; only its moves are
+#: training targets and the dataset carries the hidden-information planes
+CHEATER = "cheater"
+CHEATER_OPPONENTS = ("heuristic", "heuristic-plus", "net:steady", "net:houou-m",
+                     "net:style-caller", "net:style-dama", "bc-houou")  # fmt: skip
+
+
+def cheater_table(seed: int) -> tuple[list[Agent], int]:
+    """(agents, the cheater's seat) for one cheater-dataset game."""
+    from ..arena.registry import make
+    from .cheater import CheatTeacher
+    from .numpy_net import NumpyPolicyAgent
+
+    rng = random.Random(seed)
+    seat = seed % 4
+    agents: list[Agent] = []
+    for i in range(4):
+        if i == seat:
+            agents.append(CheatTeacher(1.0, seed))
+            continue
+        name = rng.choice(CHEATER_OPPONENTS)
+        s = seed * 4 + i
+        agents.append(NumpyPolicyAgent(seed=s) if name == "bc-houou" else make(name, s))
+    return agents, seat
+
+
 def _play(job):
     from ..runner import play_game
 
     profile, seed, rules = job
+    if profile == CHEATER:
+        agents, seat = cheater_table(seed)
+        res = game_rounds(play_game(agents, rules, seed)[1])
+        return res, np.full(len(res[0]), 1 << seat, np.uint8)
     _, log = play_game(teachers(profile, seed), rules, seed)
-    return game_rounds(log)
+    return game_rounds(log), None
 
 
 def fabricate(profile: str, games: int, out: str, seed: int = 0, workers: int = 4,
@@ -230,16 +261,21 @@ def fabricate(profile: str, games: int, out: str, seed: int = 0, workers: int = 
 
     from .bc import write_dataset
 
-    if profile not in PROFILES:
-        raise SystemExit(f"unknown profile {profile!r}; known: {', '.join(PROFILES)}")
+    if profile not in PROFILES and profile != CHEATER:
+        known = ", ".join([*PROFILES, CHEATER])
+        raise SystemExit(f"unknown profile {profile!r}; known: {known}")
     t0 = time.perf_counter()
     jobs = [(profile, seed * 1_000_000 + i, rules) for i in range(games)]
     if workers > 1:
         with Pool(workers) as pool:
-            results = list(pool.imap(_play, jobs, chunksize=8))
+            played = list(pool.imap(_play, jobs, chunksize=8))
     else:
-        results = [_play(j) for j in jobs]
-    info = write_dataset(results, out)
+        played = [_play(j) for j in jobs]
+    results = [r for r, _ in played]
+    if profile == CHEATER:
+        info = write_dataset(results, out, learn=[m for _, m in played], oracle=True)
+    else:
+        info = write_dataset(results, out)
     info["seconds"] = round(time.perf_counter() - t0, 1)
     return info
 
@@ -274,4 +310,4 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["PROFILES", "Flaws", "TeacherAgent", "fabricate", "game_rounds", "teachers"]
+__all__ = ["CHEATER", "PROFILES", "Flaws", "TeacherAgent", "fabricate", "game_rounds", "teachers"]

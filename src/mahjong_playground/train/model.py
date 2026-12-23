@@ -74,3 +74,17 @@ def load_checkpoint(path: str, map_location: str = "cpu") -> tuple[PolicyNet, di
     model.load_state_dict(ck["state_dict"])
     model.eval()
     return model, ck.get("meta", {})
+
+
+def widen_to_oracle(model: PolicyNet) -> PolicyNet:
+    """The same network with the oracle input planes added (cheater networks): their
+    stem weights start at zero, so it plays exactly like ``model`` until trained."""
+    if model.cfg.oracle:
+        return model
+    wide = PolicyNet(NetConfig(**{**asdict(model.cfg), "oracle": True}))
+    state = model.state_dict()
+    w = state["stem.weight"]
+    pad = torch.zeros(w.shape[0], ORACLE_PLANES, w.shape[2], dtype=w.dtype)
+    state["stem.weight"] = torch.cat([w, pad], 1)
+    wide.load_state_dict(state)
+    return wide

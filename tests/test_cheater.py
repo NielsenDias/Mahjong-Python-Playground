@@ -116,3 +116,31 @@ def test_cheat_bots_registered():
     from mahjong_playground.arena import BOTS
 
     assert BOTS["cheat-houou"].tier == 5 and BOTS["cheat-houou-sometimes"].tier == 5
+
+
+def test_fabricate_cheater_dataset(tmp_path):
+    import numpy as np
+
+    from mahjong_playground import native
+    from mahjong_playground.encode import obs_size
+    from mahjong_playground.train.bc import Replayer
+    from mahjong_playground.train.teacher import fabricate
+
+    if not native.available():
+        pytest.skip("needs the C++ core")
+    out = tmp_path / "cheat.npz"
+    fabricate("cheater", 4, str(out), seed=0, workers=1)
+    with np.load(out) as z:
+        d = {k: z[k] for k in z.files}
+    assert bool(d["oracle"])
+    for g in range(4):
+        seat = g % 4  # the cheater's seat rotates with the game
+        assert set(d["learn"][d["game"] == g].tolist()) == {1 << seat}
+    rep = Replayer(d)
+    assert rep.size == obs_size(True)
+    X = np.zeros((4000, rep.size), np.float32)
+    M = np.zeros((4000, 81), bool)
+    A = np.zeros(4000, np.int64)
+    V = np.zeros(4000, np.float32)
+    n = rep.round(0, X, M, A, V, 0)
+    assert n > 0 and X[:n, 49 * 34 : 62 * 34].any()  # oracle planes filled

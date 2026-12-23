@@ -110,10 +110,11 @@ def _convert(text: str):
 _PARTS = ("walls", "meta", "fut", "rank", "lens", "acts")
 
 
-def write_dataset(results, out: str, learn=None) -> dict:
+def write_dataset(results, out: str, learn=None, oracle: bool = False) -> dict:
     """Write round arrays (one ``(walls, meta, fut, rank, lens, acts)`` tuple per game)
     as a training dataset (``.npz``). ``learn``: per game, a per-round array of 4-bit
-    masks of the seats whose decisions are training targets (default: every seat)."""
+    masks of the seats whose decisions are training targets (default: every seat).
+    ``oracle``: train on observations with the hidden-information planes (cheaters)."""
     parts = {k: [] for k in (*_PARTS, "game")}
     for g, res in enumerate(results):
         for k, v in zip(_PARTS, res, strict=True):
@@ -124,6 +125,8 @@ def write_dataset(results, out: str, learn=None) -> dict:
     data = {k: np.concatenate(v) for k, v in parts.items()}
     if learn is not None:
         data["learn"] = np.concatenate([np.asarray(x, np.uint8) for x in learn])
+    if oracle:
+        data["oracle"] = np.bool_(True)
     data["off"] = np.concatenate([[0], np.cumsum(data.pop("lens"))]).astype(np.int64)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     np.savez(out, **data)
@@ -176,7 +179,8 @@ class Replayer:
         self.d = data
         self.place = np.asarray(placement, np.float32)
         self.rd = round_delta / 1000.0
-        self.size = self.core.obs_size(False)
+        self.oracle = bool(data.get("oracle", False))
+        self.size = self.core.obs_size(self.oracle)
 
     def round(self, r: int, X, M, A, V, n: int) -> int:
         """Append round ``r``'s decisions at ``X[n:]`` ...; returns the new count."""
@@ -192,7 +196,7 @@ class Replayer:
             p, a = packed >> 7, packed & 127
             mask = st.legal_actions(p)
             if learn >> p & 1 and mask & (mask - 1) and n < cap:
-                st.encode(p, X[n])
+                st.encode(p, X[n], self.oracle)
                 M[n] = _mask_bits(mask)
                 A[n] = a
                 V[n] = ret[p]
@@ -306,11 +310,13 @@ def train(path: str, out: str, steps: int = 20000, batch: int = 1024, lr: float 
           channels: int = 48, blocks: int = 3, hidden: int = 256, vf_coef: float = 0.25,
           workers: int = 2, threads: int = 4, buffer: int = 16384, val_games: float = 0.02,
           val_size: int = 50000, eval_every: int = 1000, seed: int = 0,
-          resume: str | None = None) -> dict:  # fmt: skip
+          resume: str | None = None, oracle: bool = False) -> dict:  # fmt: skip
+    """Behaviour cloning. ``oracle``: the network also sees the hidden-information planes
+    (the dataset must have them); a non-oracle ``resume`` is widened first."""
     import torch
     import torch.nn.functional as F
 
-    from .model import NetConfig, PolicyNet, load_checkpoint, save_checkpoint
+    from .model import NetConfig, PolicyNet, load_checkpoint, save_checkpoint, widen_to_oracle
 
     torch.manual_seed(seed)
     torch.set_num_threads(threads)
@@ -321,8 +327,10 @@ def train(path: str, out: str, steps: int = 20000, batch: int = 1024, lr: float 
     del data
     if resume:
         model, _ = load_checkpoint(resume)
+        if oracle:
+            model = widen_to_oracle(model)
     else:
-        model = PolicyNet(NetConfig(channels, blocks, hidden))
+        model = PolicyNet(NetConfig(channels, blocks, hidden, oracle))
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps, pct_start=0.03)
     cfg = {
@@ -401,6 +409,8 @@ def main(argv=None) -> int:
     t.add_argument("--buffer", type=int, default=16384, help="shuffle buffer per worker")
     t.add_argument("--eval-every", type=int, default=1000)
     t.add_argument("--resume", help="start from this checkpoint's weights")
+    t.add_argument("--oracle", action="store_true",
+                   help="see the hidden-information planes (cheater datasets)")  # fmt: skip
     t.add_argument("--seed", type=int, default=0)
     a = ap.parse_args(argv)
     if a.cmd == "prepare":
@@ -413,7 +423,8 @@ def main(argv=None) -> int:
     else:
         best = train(a.data, a.out, a.steps, a.batch, a.lr, a.channels, a.blocks, a.hidden,
                      workers=a.workers, threads=a.threads, buffer=a.buffer,
-                     eval_every=a.eval_every, seed=a.seed, resume=a.resume)  # fmt: skip
+                     eval_every=a.eval_every, seed=a.seed, resume=a.resume,
+                     oracle=a.oracle)  # fmt: skip
         print("best", json.dumps(best))
     return 0
 
