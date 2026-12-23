@@ -13,7 +13,8 @@ decisions, reads what nobody may see through ``obs._s`` (the live game state):
 3. it skips a call when one of its next two draws (without the call) would win.
 
 It is ground truth for cheat flagging and the teacher of the cheater network
-(``mahjong-bc fabricate cheater``). Every choice is seeded.
+(``mahjong-bc fabricate cheater``). Every choice is seeded. The networks it teaches play
+with :func:`guard`, the same deal-in and riichi checks without the wall peek.
 """
 
 from __future__ import annotations
@@ -57,28 +58,81 @@ def deals_in(st: GameState, p: int, action: int) -> bool:
     return any(c.call_masks[q] >> RON & 1 for q in range(4) if q != p)
 
 
+def _completes(c: list[int], closed: bool, t: int, drawn: list[int]) -> bool:
+    """Does tile type ``t`` complete hand ``c`` as it is, or after swapping one of its
+    tiles for one of the types in ``drawn``?"""
+    c[t] += 1
+    hit = is_agari(c, suit_keys(c), closed)
+    for d in drawn:
+        if hit:
+            break
+        c[d] += 1
+        for x in range(34):
+            if c[x] and x != d:
+                c[x] -= 1
+                hit = is_agari(c, suit_keys(c), closed)
+                c[x] += 1
+                if hit:
+                    break
+        c[d] -= 1
+    c[t] -= 1
+    return hit
+
+
 def locked_deal_in(st: GameState, p: int, tile: int, horizon: int = RIICHI_SEES) -> bool:
     """Could a riichi discarding ``tile`` (a type) make seat ``p`` deal in? It is safe
     only if one of its next ``horizon`` draws (the real wall, nobody calling) wins and no
-    draw it has to throw before that completes an opponent's current hand (yaku and
-    furiten ignored, so it errs towards staying dama). Over longer locks the other hands
-    change too: 300 games against heuristic bots dealt in 0 times with 3 draws, 4 with 6."""
+    draw it has to throw before that completes an opponent's hand, as it is or after
+    swapping in one of the tiles that opponent draws meanwhile (yaku and furiten ignored,
+    so it errs towards staying dama). Calls by others still shift the draws."""
     counts = list(st.counts[p])
     counts[tile] -= 1
-    others = [(list(st.counts[q]), not st.melds[q]) for q in range(4) if q != p]
-    for tid in own_draws(st, p, horizon):
+    others = [(list(st.counts[q]), not st.melds[q], [d >> 2 for d in own_draws(st, q, horizon)])
+              for q in range(4) if q != p]  # fmt: skip
+    for i, tid in enumerate(own_draws(st, p, horizon)):
         t = tid >> 2
         counts[t] += 1
         if is_agari(counts, suit_keys(counts), True):
             return False  # tsumo first
         counts[t] -= 1
-        for c, closed in others:
-            c[t] += 1
-            hit = is_agari(c, suit_keys(c), closed)
-            c[t] -= 1
-            if hit:
+        for c, closed, draws in others:  # each opponent has drawn i + 1 tiles by now
+            if _completes(c, closed, t, draws[: i + 1]):
                 return True
     return True  # no win in sight: the lock could last
+
+
+def riichi_ok(st: GameState, p: int) -> bool:
+    """Is there a riichi discard that deals into nobody, now or while locked?"""
+    c = st.clone()
+    c.step(p, RIICHI, False)
+    follow = c.legal_actions(p)
+    return any(not deals_in(c, p, a) and not locked_deal_in(st, p, tile_of(a))
+               for a in range(DISCARD_AKA + 3) if follow >> a & 1)  # fmt: skip
+
+
+def guard(st: GameState, p: int, mask: int, probs: np.ndarray, move: int) -> int:
+    """The cheater networks' safety check: keep ``move`` unless it deals in (now, or by
+    locking the hand in a riichi :func:`locked_deal_in` distrusts); then play the
+    network's most likely move that doesn't. Calls pass (their discard is checked)."""
+    if st.phase == CALL:
+        return move
+    discards = [a for a in range(DISCARD_AKA + 3) if mask >> a & 1]
+    if not discards:
+        return move
+    if move == RIICHI:
+        if riichi_ok(st, p):
+            return move
+    elif move not in discards:
+        if not deals_in(st, p, move):
+            return move  # kan, kyuushu ... that deal into nobody
+    elif not deals_in(st, p, move) and not (
+        st.riichi_declaring and locked_deal_in(st, p, tile_of(move))
+    ):
+        return move
+    safe = [a for a in discards if not deals_in(st, p, a)]
+    if st.riichi_declaring:
+        safe = [a for a in safe if not locked_deal_in(st, p, tile_of(a))] or safe
+    return max(safe, key=lambda a: probs[a]) if safe else move
 
 
 def peek(st: GameState, p: int, action: int) -> float:
@@ -157,11 +211,7 @@ class CheatTeacher(Agent):
         if not discards:
             return honest
         if honest == RIICHI:
-            c = st.clone()
-            c.step(p, RIICHI, False)
-            follow = c.legal_actions(p)
-            if any(not deals_in(c, p, a) and not locked_deal_in(st, p, tile_of(a))
-                   for a in range(DISCARD_AKA + 3) if follow >> a & 1):  # fmt: skip
+            if riichi_ok(st, p):
                 return RIICHI
             # a trapped riichi: stay dama and pick a discard below
         elif honest not in discards and not deals_in(st, p, honest):

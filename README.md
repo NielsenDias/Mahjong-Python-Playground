@@ -404,7 +404,8 @@ state; honest observations never include it.
   doesn't, close discards are decided by which one its real next draws improve soonest,
   and it skips a call when one of its next two draws would win. A riichi locks the hand
   (every draw must be thrown), so it only declares one when it will tsumo within its next
-  three draws and throws nothing dangerous before that; otherwise it stays dama. That
+  three draws and throws nothing that completes another hand before that (as it is, or
+  after that player swaps in one of their own next draws); otherwise it stays dama. That
   costs some strength (average rank 1.97 → 2.14 against three Houou networks) but took its
   deal-ins from 30 in 160 games to none. The
   "sometimes" version cheats on a quarter of its moves. Against three Houou networks
@@ -414,9 +415,17 @@ state; honest observations never include it.
   this seat's next four draws, each opponent's winning tiles; zero-initialised, so it
   starts honest) and trained on the teacher's moves:
   `mahjong-bc fabricate cheater` then `mahjong-bc train ... --resume runs/bc1/best.pt --oracle`.
+  A copy is never exact, so when it plays it keeps the teacher's safety check
+  (`cheater.guard`): a move that deals in, now or by riichi into a forced deal-in, is
+  replaced by its most likely move that doesn't. Against heuristic bots that took it from
+  42 deal-ins in 100 games to none (average rank 2.03 → 2.17: fewer riichi). Retraining
+  on the fixed teacher made it worse (it learned to skip riichi: 12 in 160 games instead of
+  78, average rank 2.53 against Houou networks instead of 2.23), so it keeps the first
+  training run.
 - **The occasional cheater** (`net:cheater-sometimes`) is a mix seat: a seeded coin per
-  decision plays the cheater network (25 %) or the honest Houou network, and records
-  which (`python -m mahjong_playground.train.numpy_net mix OUT PARTNER RATE`).
+  decision plays the cheater network (25 %, safety check included) or the honest Houou
+  network (no check), and records which
+  (`python -m mahjong_playground.train.numpy_net mix OUT PARTNER RATE`).
 
 The cheater network copies the teacher's moves 88.5 % of the time (discards 85.7 %, calls
 98.5 %). Elo World with the cheaters (2026-12-23, 132 bots, 1.11M games, Mortal not yet
