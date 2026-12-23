@@ -108,17 +108,23 @@ class NumpyPolicyAgent(Agent):
         self.buf = np.zeros(self.enc.size, np.float32)
         self.last_info = None
 
-    def act(self, obs, mask: int) -> int:
-        if not mask & (mask - 1):
-            return mask.bit_length() - 1
+    def evaluate(self, obs, mask: int) -> tuple[np.ndarray, float, np.ndarray]:
+        """(probabilities over the 81 actions, value, raw logits) for this decision."""
         x = self.enc.encode_obs(obs, self.buf)
         m = np.array([[mask >> a & 1 for a in range(NUM_ACTIONS)]], bool)
         logits, v = self.net.forward(x[None], m)
         z = logits[0] - logits[0].max()
         p = np.where(m[0], np.exp(z), 0.0)
         p /= p.sum()
+        return p, float(v[0]), logits[0]
+
+    def act(self, obs, mask: int) -> int:
+        if not mask & (mask - 1):
+            return mask.bit_length() - 1
+        p, v, z = self.evaluate(obs, mask)
+        m = np.array([[mask >> a & 1 for a in range(NUM_ACTIONS)]], bool)
         top = np.argsort(-p)[:3]
-        self.last_info = {"value": round(float(v[0]), 3),
+        self.last_info = {"value": round(v, 3),
                           "policy": [[int(i), round(float(p[i]), 3)] for i in top]}  # fmt: skip
         t = self.net.temperature
         if t <= 0:

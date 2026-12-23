@@ -1,3 +1,3 @@
 """Elo World bots (#85-#89). Importing this package registers them."""
 
-from . import book, extra, plus, tier1, tier2, tier3, tier4  # noqa: F401
+from . import book, cheaters, extra, plus, tier1, tier2, tier3, tier4  # noqa: F401
