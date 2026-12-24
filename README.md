@@ -428,11 +428,13 @@ state; honest observations never include it.
   (`python -m mahjong_playground.train.numpy_net mix OUT PARTNER RATE`).
 
 The cheater network copies the teacher's moves 88.5 % of the time (discards 85.7 %, calls
-98.5 %). Elo World with the cheaters (2026-12-23, 132 bots, 1.11M games, Mortal not yet
-placed; before its riichi fix): the teacher `cheat-houou` is first at 1830 with a 1.4 % deal-in rate, the
-cheater network second at 1790 (deal-in 3.5 %), both above every honest bot (best: the
-Riichi Machine, 1753, deal-in 9.5 %). The occasional cheaters (both 1738) sit just above BC
-(1726) among the style networks: peeking at a quarter of the moves buys little, which is
+98.5 %). Elo World with the cheaters and Mortal (2026-12-24, 134 bots, 1.12M games): the
+cheater network (1799) and the teacher `cheat-houou` (1797) share the top with Mortal v4
+(1794) and v3 (1791); the intervals overlap. They get there differently: the cheaters win
+fewer hands (23.7 % against Mortal's 29.5 %) but almost never deal in (0.04 % against
+8.9 %), declaring riichi on only 6 % of hands. The best honest network of ours, the Riichi
+Machine, is at 1749. The occasional cheaters (both 1726) sit just above BC (1721) among
+the style networks: peeking at a quarter of the moves buys little, which is
 what makes that kind of cheating hard to spot.
 
 `scripts/cheaters.sh` runs it all (resumable `systemd-run --user` unit, `logs/cheaters.log`).
