@@ -530,6 +530,17 @@ reading; `mawashi`: side-step with safe-enough tiles instead of a full fold; `lo
 two-step tile efficiency; `placement`: last-hand leader folds, last place pushes), and
 `book-plus` / `heuristic-plus` add all four.
 
+The **search** bots (tier 5, #89) search instead of following rules. `ev-bot` and
+`monte-carlo` list a few candidates at every real choice (heuristic-plus's move, the most
+efficient discards, the safest tile, riichi or not, call or pass), play each out to the end
+of the hand 64 times in the C++ core, and keep the best: `ev-bot` by expected points,
+`monte-carlo` by expected placement. The playouts are fair (only the bot's own hand is
+known; the other hands and the wall are redealt each time, with the same deals for every
+candidate), and a bot leaves heuristic-plus's move only when another is better beyond the
+noise. A decision costs ~40 ms. `ukeire-max` is pure two-step tile efficiency that never
+folds. In 60 short duplicate games each against heuristic-plus, `monte-carlo` averaged
+rank 2.35 to 2.65 and `ev-bot` 2.48 to 2.53.
+
 Bot profiles put each bot at a table with three `baseline` players (pushes for 6 turns,
 then folds to any riichi or three-meld hand unless tenpai) in every seat, and write a
 PDF with one page per bot: placements, points per game, win/deal-in/riichi/call rates,

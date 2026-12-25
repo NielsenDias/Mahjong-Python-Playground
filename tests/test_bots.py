@@ -11,9 +11,12 @@ FAST = RuleConfig(game_length="tonpuusen")
 
 
 @pytest.mark.parametrize("name", sorted(BOTS))
-def test_bot_plays_legal_games(name):
-    if getattr(BOTS[name].factory, "needs_core", False) and not native.available():
+def test_bot_plays_legal_games(name, monkeypatch):
+    factory = BOTS[name].factory
+    if getattr(factory, "needs_core", False) and not native.available():
         pytest.skip("needs the C++ core")
+    if hasattr(factory, "n"):  # search bots (tier 5): fewer playouts keep the test fast
+        monkeypatch.setattr(factory, "n", 4)
     # Table raises on an illegal action; vs heuristic and vs itself
     for seats in ((name, "heuristic", name, "heuristic"), (name,) * 4):
         a = play_job((seats, 1), FAST)

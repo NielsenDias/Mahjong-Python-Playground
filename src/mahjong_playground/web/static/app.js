@@ -376,6 +376,15 @@ function renderSide(v) {
           ol.appendChild(li);
         }
         div.appendChild(ol);
+      } else if (info && info.kind === "search") {
+        const ol = document.createElement("ol");
+        for (const c of info.top) {
+          const li = document.createElement("li");
+          li.textContent = `${prettyMove(c.name)}, ${c.value > 0 ? "+" : ""}${Number(c.value).toFixed(2)}`;
+          ol.appendChild(li);
+        }
+        div.appendChild(ol);
+        div.insertAdjacentHTML("beforeend", `<span class="hint">Average ${escapeHtml(info.unit)} over ${info.n} playouts to the end of the hand</span>`);
       } else if (info && (info.kind === "policy" || info.kind === "q")) {
         if (info.kind === "policy" && info.value !== null && info.value !== undefined) {
           div.insertAdjacentHTML("beforeend", ` <span class="hint">value ${info.value > 0 ? "+" : ""}${Number(info.value).toFixed(2)}</span>`);

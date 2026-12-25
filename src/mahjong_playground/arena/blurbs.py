@@ -328,6 +328,22 @@ BLURBS: dict[str, tuple[str, str, str]] = {
         "Occasional cheating is harder to spot and still dodges many deal-ins.",
         "Most of its moves are honest, so most of the edge is gone.",
     ),
+    "ukeire-max": (
+        "The widest hand two draws ahead, every turn; it never folds.",
+        "Its hands come together fast.",
+        "It deals in to every riichi it meets.",
+    ),
+    "ev-bot": (
+        "Plays each candidate move out to the end of the hand and keeps the best "
+        "expected points, seeing only its own tiles.",
+        "It weighs speed, value and danger in one number instead of rules.",
+        "It thinks only to the end of the hand, and its playouts are played by a simple bot.",
+    ),
+    "monte-carlo": (
+        "The same playouts as ev-bot, judged by the placement they lead to.",
+        "It knows when points matter and when only the ranking does.",
+        "Slow, and its playouts are played by a simple bot.",
+    ),
 }
 
 BLURBS.update(
