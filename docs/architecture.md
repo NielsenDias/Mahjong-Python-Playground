@@ -164,8 +164,10 @@ never imports them.
 - **Envs (`env.py`):** `MahjongEnv` is a turn-based core. Opponent seats are auto-played
   by fixed agents, so a learner sees only its own decisions. Call windows ask every
   eligible seat in turn. `VectorEnv` steps K envs in lockstep into preallocated batch
-  buffers, with auto-reset. `SubprocVectorEnv` splits envs over processes; its pipe
-  transfer limits scaling, so a shared-memory or native batch version is planned in M6.
+  buffers, with auto-reset. `SubprocVectorEnv` splits envs over processes; the batch
+  buffers and the actions live in shared memory that each worker writes its rows of, so
+  only a one-word command crosses the pipe (#75; 64 envs on 4 workers: 31k → 42k steps/s).
+  Training runs on the C++ `NativeVectorEnv`, which is faster still.
   `pz.py` wraps the core as a PettingZoo AEC env.
 - **Rewards (`rewards.py`):** per-round score deltas, final points (uma/oka) and
   placement rewards (Tenhou-style by default), combined by weights.

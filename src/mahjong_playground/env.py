@@ -195,58 +195,108 @@ class VectorEnv:
         return self.obs, self.mask, self.seat, rew, done
 
 
-def _worker(conn, kwargs) -> None:
+# (name, dtype, trailing shape) of the buffers SubprocVectorEnv shares with its workers;
+# "obs" has obs_size columns
+_SHARED = (
+    ("obs", np.float32, None),
+    ("mask", np.bool_, (NUM_ACTIONS,)),
+    ("seat", np.int64, ()),
+    ("rewards", np.float32, (4,)),
+    ("done", np.bool_, ()),
+    ("actions", np.int64, ()),
+)
+
+
+def _views(raws: dict, num_envs: int, obs_size: int) -> dict:
+    """numpy views of the shared buffers, one row per env."""
+    out = {}
+    for name, dtype, tail in _SHARED:
+        shape = (num_envs, obs_size) if tail is None else (num_envs, *tail)
+        out[name] = np.frombuffer(raws[name], dtype, int(np.prod(shape))).reshape(shape)
+    return out
+
+
+def _worker(conn, kwargs, raws, rows, obs_size) -> None:
+    """One process of a :class:`SubprocVectorEnv`: its envs write straight into rows
+    ``lo:hi`` of the shared buffers (``rows`` = lo, hi, total envs), so only a command and
+    an "ok" cross the pipe (#75)."""
     venv = VectorEnv(**kwargs)
+    lo, hi, total = rows
+    v = {k: x[lo:hi] for k, x in _views(raws, total, obs_size).items()}
+    venv.obs, venv.mask, venv.seat = v["obs"], v["mask"], v["seat"]
+    venv.rewards, venv.done = v["rewards"], v["done"]
+    actions = v["actions"]
     while True:
-        cmd, data = conn.recv()
-        if cmd == "reset":
-            conn.send(tuple(x.copy() for x in venv.reset()))
-        elif cmd == "step":
-            conn.send(tuple(x.copy() for x in venv.step(data)))
-        elif cmd == "close":
-            conn.close()
-            return
+        cmd = conn.recv()
+        try:
+            if cmd == "reset":
+                venv.reset()
+            elif cmd == "step":
+                venv.step(actions)
+            elif cmd == "close":
+                conn.close()
+                return
+            conn.send(None)
+        except Exception as e:  # the parent raises it
+            conn.send(f"{type(e).__name__}: {e}")
 
 
 class SubprocVectorEnv:
-    """Same interface as :class:`VectorEnv`, with envs split over worker processes."""
+    """Same interface as :class:`VectorEnv`, with envs split over worker processes.
+
+    Observations, masks, seats, rewards, done flags and actions live in shared memory
+    (#75): workers write their rows in place and the returned arrays are views of it, so
+    nothing is pickled per step. As with :class:`VectorEnv`, the buffers are reused between
+    calls: copy them if you keep them."""
 
     def __init__(self, num_envs: int, num_workers: int = 2, seed: int = 0, **kwargs) -> None:
         if num_envs % num_workers:
             raise ValueError("num_envs must be a multiple of num_workers")
         self.num_envs = num_envs
         per = num_envs // num_workers
+        self.obs_size = Encoder(kwargs.get("oracle", False)).size
         ctx = mp.get_context("spawn")
+        raws = {}
+        for name, dtype, tail in _SHARED:
+            n = num_envs * (self.obs_size if tail is None else int(np.prod(tail or (1,))))
+            raws[name] = ctx.RawArray("b", n * np.dtype(dtype).itemsize)
+        self._buf = _views(raws, num_envs, self.obs_size)
         self.conns = []
         self.procs = []
         for w in range(num_workers):
             parent, child = ctx.Pipe()
             # give each worker a disjoint seed range
             kw = dict(kwargs, num_envs=per, seed=seed + w * 1_000_000_007)
-            proc = ctx.Process(target=_worker, args=(child, kw), daemon=True)
+            rows = (w * per, (w + 1) * per, num_envs)
+            proc = ctx.Process(target=_worker, args=(child, kw, raws, rows, self.obs_size),
+                               daemon=True)  # fmt: skip
             proc.start()
             self.conns.append(parent)
             self.procs.append(proc)
         self.per = per
 
-    def _gather(self, parts):
-        return tuple(np.concatenate(x) for x in zip(*parts, strict=True))
+    def _run(self, cmd: str) -> None:
+        for c in self.conns:
+            c.send(cmd)
+        errors = [e for e in (c.recv() for c in self.conns) if e is not None]
+        if errors:
+            raise RuntimeError(f"SubprocVectorEnv worker failed: {errors[0]}")
 
     def reset(self):
-        for c in self.conns:
-            c.send(("reset", None))
-        return self._gather([c.recv() for c in self.conns])
+        self._run("reset")
+        b = self._buf
+        return b["obs"], b["mask"], b["seat"]
 
     def step(self, actions):
-        actions = np.asarray(actions)
-        for w, c in enumerate(self.conns):
-            c.send(("step", actions[w * self.per : (w + 1) * self.per]))
-        return self._gather([c.recv() for c in self.conns])
+        b = self._buf
+        b["actions"][:] = actions
+        self._run("step")
+        return b["obs"], b["mask"], b["seat"], b["rewards"], b["done"]
 
     def close(self) -> None:
         for c in self.conns:
             with contextlib.suppress(BrokenPipeError, OSError):
-                c.send(("close", None))
+                c.send("close")
         for p in self.procs:
             p.join(timeout=5)
 
