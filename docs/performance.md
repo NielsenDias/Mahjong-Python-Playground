@@ -55,6 +55,7 @@ fuzz run of 240 games over 4 rulesets).
 | `NativeVectorEnv` (64 envs, with encoding, random policy in numpy) | ~300k steps/s |
 | `NativeVectorEnv` (256 envs, env only) | ~520k steps/s |
 | `NativeGame` driven from a Python loop | 2.9 µs/step (Python: 15 µs) |
+| Python `SubprocVectorEnv` (64 envs on 4 workers, shared-memory buffers, #75) | ~42k steps/s (pipes before: ~31k) |
 
 Hands are scored by a native C++ port of the `mahjong` library's calculator
 (`cpp/src/score.cpp`, #59): same decompositions, yaku order, hand selection and

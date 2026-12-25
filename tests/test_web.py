@@ -414,7 +414,7 @@ def test_static_files_served():
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
         html = urllib.request.urlopen(base + "/").read().decode()
-        for name in ("results.js", "analyze.js", "sound.js", "scenario.js", "app.js"):
+        for name in ("results.js", "analyze.js", "sound.js", "scenario.js", "room.js", "app.js"):
             assert f'src="{name}"' in html
             r = urllib.request.urlopen(f"{base}/{name}")
             assert r.status == 200 and "javascript" in r.headers["Content-Type"]
@@ -422,6 +422,8 @@ def test_static_files_served():
         assert 'data-view="results" aria-pressed="false">Elo World</button>' in html
         assert "https://www.youtube.com/watch?v=DpXy041BIlA" in html and "suckerpinch" in html
         assert 'id="analyze-view"' in html and 'data-view="analyze"' in html
+        assert 'id="room-body"' in html  # the Room panel (#149)
+        assert html.index('src="room.js"') < html.index('src="app.js"')  # rooms route app's api()
     finally:
         httpd.shutdown()
         httpd.server_close()

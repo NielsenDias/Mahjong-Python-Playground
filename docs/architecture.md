@@ -2,7 +2,7 @@
 
 The engine exists to produce **millions of self-play games** for training. Every
 decision below is judged on (1) correctness, (2) speed, and (3) how directly it maps
-onto the planned C++ core (M6). The Python engine is the reference implementation, and
+onto the C++ core (M6, `cpp/`). The Python engine is the reference implementation, and
 C++ must match it bit for bit (#58).
 
 ## Benchmarks behind the decisions

@@ -80,17 +80,26 @@ Run long ones in the background with a log file. Output: `games.jsonl` (cache, a
 
 ## Touch the GUI
 
-- Backend: `web/server.py` (`Session` holds state under a lock; add endpoints in
-  `Handler.do_GET` / `do_POST`; seats come from `make_agent`, the seat menu from
-  `web/seats.py`, the Results tab from `web/results.py`). Frontend: plain JS in
-  `web/static/` (`app.js` play view, `results.js`, `sound.js`, `scenario.js`), no build
-  step, no framework; new static files need a `<script>` tag in `index.html` and an entry
-  in `test_static_files_served`.
+- Backend: `web/server.py` (`Session` holds state under a lock; seats come from
+  `make_agent`), `web/api.py` (`dispatch`: every `/api/*` route, shared by the local HTTP
+  server and the website's Pyodide worker, so add endpoints there), the seat menu from
+  `web/seats.py`, the Results tab from `web/results.py`. Frontend: plain JS in
+  `web/static/` (`app.js` play view, `results.js`, `analyze.js`, `room.js`, `sound.js`,
+  `scenario.js`), no build step, no framework; new static files need a `<script>` tag in
+  `index.html` and an entry in `test_static_files_served`.
 - Run: `scripts/gui.sh` (adds Mortal and checkpoints as seats) or `mahjong-gui`, open
-  http://127.0.0.1:8765. Backend tests: `tests/test_web.py`, `tests/test_results.py`.
-- There is no JS test runner: check JS with `node --check`, and the rendered page with
-  headless Chromium (`chromium --headless=new --virtual-time-budget=8000 --screenshot=...`;
-  Firefox's headless screenshot doesn't wait for scripts).
+  http://127.0.0.1:8765. Backend tests: `tests/test_web.py`, `tests/test_results.py`,
+  `tests/test_rooms.py`.
+- JS: pure parts are tested with Node (`node --test site/web.test.mjs site/room.test.mjs`;
+  `web.js` and `room.js` export them when loaded in Node). Check other JS with `node
+  --check`, and the rendered page with headless Chromium (`chromium --headless=new
+  --virtual-time-budget=8000 --screenshot=...`; Firefox's headless screenshot doesn't wait
+  for scripts).
+- Rooms (#149): what a guest may see or do is decided in Python (`Session.guest_view`,
+  `/api/guest/*`), never in `room.js`; the room layer only fills in the guest's seat. To
+  try one end to end, open the host page and a guest page (`#room=<id>`) in two separate
+  browser profiles (localStorage keeps a guest's seat token); it needs internet access for
+  PeerJS's signalling server. Playwright with the cached Chromium can drive both pages.
 - The GUI must still start without torch, the C++ core, Mortal or Elo World results;
   those features hide themselves.
 

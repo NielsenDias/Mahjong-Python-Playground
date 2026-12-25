@@ -3,9 +3,9 @@
 A **fast 4-player Riichi mahjong engine** written for self-play and adversarial
 training of neural networks, and also playable by humans through a GUI.
 
-**Try it in your browser:** <https://nielsendias.github.io/mahjong-playground/>. No install: you can play against the bots, see the win
-odds and wall favour, use the Analyze tab and browse the Elo World results
-([more](#website)).
+**Try it in your browser:** <https://nielsendias.github.io/mahjong-playground/>. No install: you can play against the bots, invite friends
+to the same table through a room link, see the win odds and wall favour, use the Analyze
+tab and browse the Elo World results ([more](#website)).
 
 Speed is the main design constraint. Every engine change is benchmarked
 (`bench/`). The Python engine is the readable reference. A C++ core (`cpp/`, nanobind)
@@ -14,11 +14,14 @@ is what training runs on.
 
 > **Status:** complete 4-player Riichi rules (Tenhou-style: calls, kuikae, kan dora,
 > riichi/ippatsu, furiten, pao, abortive draws, full hanchan/tonpuusen with uma/oka), a
-> local web GUI for play-testing and replays, game import from Tenhou / Mahjong Soul /
-> Riichi City (tenhou.net/6 JSON) and mjai logs, the RL interface (observation encoding,
-> PettingZoo and vectorized envs, rewards), the C++ core, PPO training with native bot
-> opponents, behaviour cloning from Tenhou Houou games, and **Elo World**: a zoo of ~100
-> weird bots with duplicate tournaments, ratings and per-bot PDF profiles. See the
+> local web GUI for play-testing, replays, move review and multiplayer rooms (peer to
+> peer), the same GUI as a website, game import from Tenhou (with complete walls) /
+> Mahjong Soul / Riichi City and mjai logs, Mortal as a bot, the RL interface (observation
+> encoding, PettingZoo and vectorized envs, rewards), the C++ core (wheels for Linux,
+> Windows and macOS), PPO and league training with native bot opponents, behaviour cloning
+> from Tenhou Houou games, a ladder of small networks, cheating networks for cheat-detection
+> work, and **Elo World**: 134 bots and networks with duplicate tournaments, ratings and
+> per-bot PDF profiles. See the
 > [milestones](https://github.com/NielsenDias/mahjong-playground/milestones) and
 > the roadmap below.
 >
@@ -198,6 +201,7 @@ a few seconds.
 |---|---|
 | Playing against every Elo World bot and the Houou behaviour-cloning network, replays, custom hands, log export | Mortal and your own checkpoints as seats |
 | Win odds, wall favour and move review (split over up to 3 browser workers) | head-to-head Elo World tables, running tournaments |
+| Rooms: host a table and invite friends by link, or join one | (the app can host too; guests always join on the website) |
 | Analyze tab: pasted walls and logs, Tenhou links (complete walls from the shuffle seed) | Riichi City by ID: the site shows a short guide for getting the log from CityLogs instead |
 | Elo World results from a snapshot (`site/data/eloworld.json`) | training, benchmarks, the C++ speed |
 
@@ -295,7 +299,9 @@ Also available: a PettingZoo AEC env (`mahjong_playground.pz.env()`, `pip instal
 '.[rl]'`), opponents played by fixed bots (`opponents_factory`), oracle observations, and
 `python -m mahjong_playground.evaluate` (average rank and rates against a baseline over
 fixed seeds). `python bench/bench_env.py` measures env throughput (~16k
-steps/s in process with encoding).
+steps/s in process with encoding). `SubprocVectorEnv` spreads envs over processes with the
+batch buffers in shared memory (~42k steps/s for 64 envs on 4 workers, #75); for training,
+the C++ `NativeVectorEnv` is an order of magnitude faster still.
 
 ### Training (PyTorch, M8)
 
@@ -500,6 +506,14 @@ shrinks the data. Results are read into a compact column table (~160 bytes a gam
 caches of a million games are fine. New bots register with
 `@register(name, tier, desc)` in `mahjong_playground.arena.registry`.
 
+**Current results** (2026-12-24, 134 bots, 1.12M games; on the website's Results tab):
+the two full cheaters (`net:cheater` 1799, `cheat-houou` 1797) and Mortal v4 / v3 (1794 /
+1791) share the top within their confidence intervals: the cheaters win fewer hands but
+almost never deal in, Mortal wins more and deals in like a strong human. Our best honest
+network, `net:style-riichi`, follows at 1749, the occasional cheaters at 1726, behaviour
+cloning at 1721 and the best rule bot, `heuristic-plus`, at 1689; the network ladder spans
+1638 to 1272, PPO 1233, and the weird bots go down to 945 (`never-win`).
+
 The **plus** bots measure what single rules are worth: `book-*` and `heuristic-*` add one
 rule to riichi-book-one or the stock heuristic (`kabe`: suji/kabe/one-chance danger
 reading; `mawashi`: side-step with safe-enough tiles instead of a full fold; `lookahead`:
@@ -562,12 +576,13 @@ as a reference oracle in tests.
 
 ```
 src/mahjong_playground/            engine package (engine, game, agents, runner, log, stats)
-src/mahjong_playground/web/        local web GUI (stdlib HTTP server + static page)
+src/mahjong_playground/web/        web GUI: API, session, static page (play, review, rooms, Results, Analyze)
 src/mahjong_playground/arena/      bot zoo, duplicate tournaments, ratings, reports, profiles
-src/mahjong_playground/importers/  tenhou.net/6 and mjai importers
+src/mahjong_playground/importers/  tenhou.net/6, Tenhou mjlog, Mahjong Soul, mjai importers, fetch by link
 src/mahjong_playground/exporters/  tenhou.net/6 exporter (mjai export lives in mjai.py)
-src/mahjong_playground/train/      PyTorch: policy net, PPO, behaviour cloning
+src/mahjong_playground/train/      PyTorch: policy net, PPO, league, behaviour cloning, network ladder, cheaters
 cpp/                               C++ core (engine, scorer, vector env, native heuristic)
+site/                              the website: build script, browser transport, Pyodide worker, JS tests
 tests/                             pytest suite (long fuzz runs use the `slow` marker)
 bench/                             throughput and micro-benchmarks
 docs/                              design docs
@@ -584,9 +599,9 @@ docs/                              design docs
 | M4 RL Training Interface | PettingZoo env, observations, vectorized self-play | done |
 | M5 Analytics | game statistics, wall analysis | done |
 | M6 Performance & C++ Port | profiling, C++ core, bindings, parity tests | done |
-| M7 Backlog | sounds, tenhou.net/6 export, mjai bots, sanma, wheels, collusion study | open |
-| M8 Training Pipeline | PPO, warm start from real games, league, checkpoints in the GUI | in progress |
-| M9 Elo World | weird bots, tournaments, ratings, profiles, strong reference bots | in progress |
+| M7 Backlog | done: sounds, tenhou.net/6 export, mjai bots, website, rooms, wheels; open: sanma (#73), collusion study (#92) | open |
+| M8 Training Pipeline | done: PPO, warm start from real games (BC), league trainer, checkpoints in the GUI; open: a league run to close the gap to Mortal (#127, #81) | in progress |
+| M9 Elo World | done: weird bots, tournaments, ratings, profiles, Mortal and the cheaters placed; open: tier-5 search bots (#89) | in progress |
 
 ## License
 
