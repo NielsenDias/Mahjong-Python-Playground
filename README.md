@@ -457,6 +457,14 @@ observations, checked by `tests/test_native.py`. Its scorer is a native port of 
 `mahjong` library's calculator, checked against the library hand by hand
 (`tests/test_scorer.py`), so the C++ path makes no Python calls.
 
+It builds on Linux, macOS and Windows (MSVC). On compilers without a 128-bit integer the
+81-bit action mask is a small two-word struct (`cpp/src/mj.hpp`); `pip wheel ./cpp -C
+cmake.define.MJ_PORTABLE_MASK=ON` builds that variant with GCC or Clang to test it. The
+`wheels` workflow (`.github/workflows/wheels.yml`, cibuildwheel) builds wheels for Python
+3.11–3.13 on Linux, Windows and macOS (arm64 and Intel) whenever `cpp/` changes, tests each
+one against the Python reference on its own platform, and keeps them as workflow artifacts
+(#78).
+
 ### Analytics
 
 ```bash

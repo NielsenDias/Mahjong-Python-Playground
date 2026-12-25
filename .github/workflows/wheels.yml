@@ -1,0 +1,46 @@
+name: wheels
+
+# Wheels of the C++ core for Linux, Windows and macOS (#78), each tested against the
+# Python reference (tests/test_native.py, tests/test_scorer.py) on its own platform.
+# Runs when the core changes, and by hand; the wheels are kept as workflow artifacts.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["cpp/**", ".github/workflows/wheels.yml"]
+  push:
+    branches: [main]
+    paths: ["cpp/**", ".github/workflows/wheels.yml"]
+
+jobs:
+  wheels:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and test wheels
+        run: pipx run --spec "cibuildwheel>=3,<4" cibuildwheel cpp --output-dir wheelhouse
+        env:
+          CIBW_BUILD: "cp311-* cp312-* cp313-*"
+          CIBW_SKIP: "*-musllinux_* *-win32 *_i686"
+          CIBW_ARCHS: native
+          # C++20 (std::popcount, <bit>) needs macOS 11's libc++
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+          CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=11.0
+          CIBW_TEST_REQUIRES: pytest
+          CIBW_BEFORE_TEST: pip install "{project}"
+          CIBW_TEST_COMMAND: >-
+            pytest -q -p no:cacheprovider -c {project}/pyproject.toml
+            {project}/tests/test_native.py {project}/tests/test_scorer.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl

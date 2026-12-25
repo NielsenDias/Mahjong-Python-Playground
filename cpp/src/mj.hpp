@@ -13,7 +13,44 @@
 
 namespace mj {
 
-using Mask = unsigned __int128;  // 81 action bits (GCC/Clang)
+// 81 action bits. GCC and Clang have a native 128-bit integer; MSVC doesn't (#78), so it
+// gets this two-word stand-in with the few operators the engine uses. MJ_PORTABLE_MASK
+// forces it on GCC/Clang too, so the parity tests can check it on Linux.
+#if defined(__SIZEOF_INT128__) && !defined(MJ_PORTABLE_MASK)
+using Mask = unsigned __int128;
+#else
+struct Mask {
+  uint64_t lo = 0, hi = 0;
+  constexpr Mask() = default;
+  constexpr Mask(uint64_t v) : lo(v), hi(0) {}  // NOLINT: implicit, like an integer
+  constexpr Mask(uint64_t l, uint64_t h) : lo(l), hi(h) {}
+  constexpr explicit operator bool() const { return lo || hi; }
+  constexpr explicit operator uint64_t() const { return lo; }
+  constexpr explicit operator uint8_t() const { return (uint8_t)lo; }
+  friend constexpr Mask operator|(Mask a, Mask b) { return {a.lo | b.lo, a.hi | b.hi}; }
+  friend constexpr Mask operator&(Mask a, Mask b) { return {a.lo & b.lo, a.hi & b.hi}; }
+  friend constexpr Mask operator^(Mask a, Mask b) { return {a.lo ^ b.lo, a.hi ^ b.hi}; }
+  constexpr Mask operator~() const { return {~lo, ~hi}; }
+  friend constexpr Mask operator-(Mask a, Mask b) {
+    return {a.lo - b.lo, a.hi - b.hi - (a.lo < b.lo ? 1u : 0u)};
+  }
+  constexpr Mask operator<<(int n) const {
+    if (n <= 0) return n == 0 ? *this : Mask();
+    if (n >= 128) return {};
+    if (n >= 64) return {0, lo << (n - 64)};
+    return {lo << n, (hi << n) | (lo >> (64 - n))};
+  }
+  constexpr Mask operator>>(int n) const {
+    if (n <= 0) return n == 0 ? *this : Mask();
+    if (n >= 128) return {};
+    if (n >= 64) return {hi >> (n - 64), 0};
+    return {(lo >> n) | (hi << (64 - n)), hi >> n};
+  }
+  Mask& operator|=(Mask b) { return *this = *this | b; }
+  Mask& operator&=(Mask b) { return *this = *this & b; }
+  friend constexpr bool operator==(Mask a, Mask b) { return a.lo == b.lo && a.hi == b.hi; }
+};
+#endif
 
 constexpr int NUM_ACTIONS = 81;
 constexpr int DISCARD_AKA = 34, RIICHI = 37, CHI_LOW = 38, CHI_MID = 39, CHI_HIGH = 40,
