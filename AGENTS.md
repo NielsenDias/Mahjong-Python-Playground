@@ -59,6 +59,9 @@ CI (`.github/workflows/ci.yml`): ruff; the website's JS tests; pytest + slow + b
 a native job that builds the C++ wheel, runs parity, slow parity, and `tests/test_train.py`
 with CPU torch. `.github/workflows/pages.yml` builds the website (core wheel for Pyodide,
 Node smoke test) and publishes it to https://nielsendias.github.io/mahjong-playground/ on every push to `main`.
+`.github/workflows/wheels.yml` (cibuildwheel) builds and parity-tests the core's wheels on
+Linux, Windows (MSVC) and macOS when `cpp/` changes. MSVC has no `__int128`: the action mask
+falls back to a struct in `mj.hpp`, testable on Linux with `-C cmake.define.MJ_PORTABLE_MASK=ON`.
 
 ## Invariants (do not break)
 

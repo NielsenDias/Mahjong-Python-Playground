@@ -3,6 +3,7 @@
 #include "mj.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <mutex>
 #include <stdexcept>
@@ -505,7 +506,7 @@ Mask GameState::self_mask(int p) {
           if (melds[p][i].kind == M_PON && c[melds[p][i].t]) m |= bit(SELF_KAN + melds[p][i].t);
     }
     if (rules.abortive_draws && !any_call && !ndiscards[p] &&
-        __builtin_popcountll(present[p] & YAOCHUU_MASK) >= 9)
+        std::popcount(present[p] & YAOCHUU_MASK) >= 9)
       m |= bit(KYUUSHU);
   }
   if (d >= 0 && is_agari(c, keys[p], nmelds[p] == 0) &&
