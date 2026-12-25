@@ -20,6 +20,9 @@
 //   {t: "lobby", seats: [{seat, wind, name, live, benched}], seat, token}  token: gives the seat back
 //   {t: "view", view}                       after every change
 //   {t: "res", id, ok, body | error}
+// Keep messages small: a data channel drops a message that is too big without an error
+// (the full bot list, ~150 KB, never arrived), so guests get the slim one and the host
+// answers anything over MAX_MSG with an error instead.
 // In Node (site/room.test.mjs) this file exports its pure parts instead of starting.
 
 const RoomCore = (() => {
@@ -29,11 +32,13 @@ const RoomCore = (() => {
   const CONNECT_MS = 20000;
   const PING_MS = 4000;
   const STALE_MS = 15000;
+  const REQUEST_MS = 30000;
+  const MAX_MSG = 60000;  // characters of JSON
   const WINDS = ["East", "South", "West", "North"];
   // GUI routes a guest's page sends to the host; the rest of its routes (Results, Analyze)
   // stay on the guest's own page, except the host-only ones below
-  const TO_HOST = new Set(["/api/state", "/api/act", "/api/continue", "/api/log", "/api/odds", "/api/bots"]);
-  const HOST_ONLY = /^\/api\/(step|new|reveal|replay\/|review|odds_position|room\/|guest\/)/;
+  const TO_HOST = new Set(["/api/state", "/api/act", "/api/continue", "/api/log", "/api/odds", "/api/bots", "/api/review"]);
+  const HOST_ONLY = /^\/api\/(step|new|reveal|replay\/|review_jobs|odds_position|room\/|guest\/)/;
   const NOT_FOR_GUESTS = "Only the host can do that.";
 
   const waitView = (text) => ({ mode: "wait", guest: true, text });
@@ -48,22 +53,32 @@ const RoomCore = (() => {
   }
 
   // A guest's request as the host's own api() call ({path, body}; body undefined = GET),
-  // with the guest's seat filled in; null if guests may not make it.
+  // with the guest's seat filled in; null if guests may not make it. slim: send only the
+  // bots' names and labels (a guest's page only shows them).
   function guestRequest(seat, full, body) {
     const { path, query } = splitPath(full);
-    if (path === "/api/bots") return { path };
+    if (path === "/api/bots") return { path, slim: true };
     if (seat === null || seat === undefined) return null;
     if (path === "/api/state") return { path: "/api/guest/state", body: { seat } };
     if (path === "/api/act") return { path: "/api/guest/act", body: { seat, action: Number(body && body.action) } };
     if (path === "/api/continue") return { path: "/api/guest/continue", body: { seat } };
     if (path === "/api/log") return { path: "/api/guest/log", body: { seat, format: query.format || "playground" } };
     if (path === "/api/odds") return { path: `/api/odds?viewer=${seat}` };
+    if (path === "/api/review") return { path: `/api/review?seat=${seat}` };  // own moves only
     return null;
   }
 
   // Version check of a guest's hello: null if fine, else the reason shown to the guest.
   // The commit is compared only when both pages are website builds that know it (a host on
   // the local app runs whatever version it was installed at).
+  const slimBots = (body) => ({ bots: ((body && body.bots) || []).map((b) => ({ name: b.name, label: b.label, group: b.group })) });
+
+  // A message as sent: too big for a data channel, an answer becomes an error (null: drop it).
+  function fit(m) {
+    if (JSON.stringify(m).length <= MAX_MSG) return m;
+    return m.t === "res" ? { t: "res", id: m.id, ok: false, error: "That answer is too big to send over the room connection." } : null;
+  }
+
   function versionProblem(hello, commit) {
     if (!hello || hello.v !== PROTO || (commit && hello.commit && hello.commit !== commit)) {
       return "The host runs a different version of the playground. Reload this page; "
@@ -185,7 +200,8 @@ const RoomCore = (() => {
           return;
         }
         try {
-          const body = await api(r.path, r.body);
+          let body = await api(r.path, r.body);
+          if (r.slim) body = slimBots(body);
           g.send({ t: "res", id: m.id, ok: true, body });
         } catch (e) {
           g.send({ t: "res", id: m.id, ok: false, error: e.message });
@@ -212,7 +228,10 @@ const RoomCore = (() => {
 
     return {
       // a guest connected: send(msg) reaches them
-      open(id, send) { guests.set(id, { send, name: "Guest", seat: null, token: null, hello: false, seen: clock() }); },
+      open(id, send) {
+        const safe = (m) => { const x = fit(m); if (x) send(x); };
+        guests.set(id, { send: safe, name: "Guest", seat: null, token: null, hello: false, seen: clock() });
+      },
       async data(id, m) {
         try {
           await handle(id, m);
@@ -260,7 +279,11 @@ const RoomCore = (() => {
       await ready;
       const id = next++;
       return new Promise((ok, no) => {
-        waiting.set(id, { ok, no });
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          no(new Error("The host didn't answer."));
+        }, REQUEST_MS);
+        waiting.set(id, { ok: (x) => { clearTimeout(timer); ok(x); }, no: (e) => { clearTimeout(timer); no(e); } });
         send({ t: "req", id, path, body: body === undefined ? null : body });
       });
     }
@@ -347,8 +370,8 @@ const RoomCore = (() => {
   const BLOCKED = "Your network blocks direct connections. Try another network, or download the app.";
 
   return {
-    PROTO, PEERJS, SITE, CONNECT_MS, PING_MS, STALE_MS, BLOCKED, NOT_FOR_GUESTS,
-    splitPath, guestRequest, versionProblem, createHost, createGuest, roomFromHash, roomLink, peerError, cleanName,
+    PROTO, PEERJS, SITE, CONNECT_MS, PING_MS, STALE_MS, REQUEST_MS, MAX_MSG, BLOCKED, NOT_FOR_GUESTS,
+    splitPath, guestRequest, fit, slimBots, versionProblem, createHost, createGuest, roomFromHash, roomLink, peerError, cleanName,
   };
 })();
 

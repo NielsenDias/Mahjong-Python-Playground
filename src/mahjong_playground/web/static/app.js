@@ -839,6 +839,14 @@ function soundCues(prev, v, quietTurn = false) {
 // --- discard hints (#119) ------------------------------------------------------------
 
 let showHints = localStorage.getItem("mjp.hints") === "1";
+
+// --- tile size: a per-browser setting (players found the tiles small) -----------------
+let tileSize = localStorage.getItem("mjp.tiles") || "normal";
+function applyTileSize() {
+  if (tileSize === "normal") delete document.documentElement.dataset.tiles;
+  else document.documentElement.dataset.tiles = tileSize;
+}
+applyTileSize();
 const typeName = (t) => tileName(t * 4 + 1);
 
 const SHANTEN_TEXT = (n) => (n === 0 ? "tenpai" : `${n} away from tenpai`);
@@ -1154,6 +1162,12 @@ async function init() {
     showHints = e.target.checked;
     localStorage.setItem("mjp.hints", showHints ? "1" : "0");
     if (view) render();
+  });
+  $("#tile-size").value = tileSize;
+  $("#tile-size").addEventListener("change", (e) => {
+    tileSize = e.target.value;
+    localStorage.setItem("mjp.tiles", tileSize);
+    applyTileSize();
   });
   $("#skip-calls").checked = skipCalls;
   $("#skip-calls").addEventListener("change", (e) => {

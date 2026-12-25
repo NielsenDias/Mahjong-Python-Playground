@@ -62,9 +62,11 @@ test("guest requests get the guest's seat, whatever they send", () => {
   assert.deepEqual(R.guestRequest(1, "/api/state"), { path: "/api/guest/state", body: { seat: 1 } });
   assert.deepEqual(R.guestRequest(2, "/api/log?format=mjai"), { path: "/api/guest/log", body: { seat: 2, format: "mjai" } });
   assert.deepEqual(R.guestRequest(3, "/api/odds"), { path: "/api/odds?viewer=3" });
-  assert.deepEqual(R.guestRequest(null, "/api/bots"), { path: "/api/bots" });
+  assert.deepEqual(R.guestRequest(null, "/api/bots"), { path: "/api/bots", slim: true });
+  assert.deepEqual(R.guestRequest(2, "/api/review?seat=0"), { path: "/api/review?seat=2" });  // own moves only
+  assert.equal(R.guestRequest(null, "/api/review"), null);
   assert.equal(R.guestRequest(null, "/api/state"), null);
-  for (const p of ["/api/new", "/api/step", "/api/reveal", "/api/replay/load", "/api/room/seat", "/api/guest/act", "/api/odds_position"]) {
+  for (const p of ["/api/new", "/api/step", "/api/review_jobs", "/api/reveal", "/api/replay/load", "/api/room/seat", "/api/guest/act", "/api/odds_position"]) {
     assert.equal(R.guestRequest(1, p, {}), null, p);
   }
 });
@@ -83,7 +85,7 @@ test("a guest's page: host routes, local routes, host-only routes", async () => 
   assert.equal(g.route("/api/eloworld?mode=global"), null);  // Results stay on the guest's page
   assert.equal(g.route("/api/analyze", { text: "" }), null);
   await assert.rejects(g.route("/api/new", {}), /Only the host/);
-  await assert.rejects(g.route("/api/review?seat=1"), /Only the host/);
+  await assert.rejects(g.route("/api/review_jobs?seat=1"), /Only the host/);
   assert.equal((await g.route("/api/state")).mode, "wait");  // before the host answers
   const bots = g.route("/api/bots");  // waits for the welcome
   await tick();
@@ -215,4 +217,43 @@ test("room links and hashes", () => {
   assert.equal(R.roomLink("x", "https://h/site/#play", true), "https://h/site/#room=x");
   assert.equal(R.roomLink("x", "http://127.0.0.1:8765/", false), `${R.SITE}#room=x`);
   assert.match(R.peerError({ type: "peer-unavailable" }), /No room/);
+});
+
+test("guests get the slim bot list; answers too big for a data channel become errors", async () => {
+  const s = fakeHost();
+  const big = { bots: Array.from({ length: 150 }, (_, i) => ({ name: `bot${i}`, label: `Bot ${i}`, group: "G", long: "x".repeat(1000) })) };
+  const api = s.api;
+  s.api = async (path, body) => (path === "/api/bots" ? big : path === "/api/log" ? { text: "y".repeat(R.MAX_MSG) } : api(path, body));
+  s.host = R.createHost({ api: (p, b) => s.api(p, b), getView: s.view, refresh: async () => {}, commit: "abc", clock: () => s.now });
+  const g = connect(s, 1);
+  await settle();
+  const bots = await g.core.route("/api/bots");
+  assert.equal(bots.bots.length, 150);
+  assert.deepEqual(bots.bots[0], { name: "bot0", label: "Bot 0", group: "G" });
+  assert.ok(JSON.stringify(bots).length < R.MAX_MSG);
+  assert.equal(R.fit({ t: "view", view: { x: "z".repeat(R.MAX_MSG) } }), null);
+  assert.match(R.fit({ t: "res", id: 4, ok: true, body: "z".repeat(R.MAX_MSG) }).error, /too big/);
+});
+
+test("a guest's request the host never answers fails instead of hanging", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const g = R.createGuest({ send() {}, onView() {}, onLobby() {}, onStatus() {} });
+  g.data({ t: "welcome", seat: 1, token: "t" });
+  const r = g.route("/api/bots");
+  for (let i = 0; i < 5; i++) await Promise.resolve();  // (setTimeout is mocked: no tick())
+  t.mock.timers.tick(R.REQUEST_MS + 1);
+  await assert.rejects(r, /didn't answer/);
+});
+
+test("a seated guest's move review is their own seat's, through the host", async () => {
+  const s = fakeHost();
+  const api = s.api;
+  s.api = async (path, body) => (path.startsWith("/api/review") ? { path } : api(path, body));
+  s.host = R.createHost({ api: (p, b) => s.api(p, b), getView: s.view, refresh: async () => {}, commit: "abc", clock: () => s.now });
+  const g = connect(s, 1);
+  await settle();
+  await assert.rejects(g.core.route("/api/review?seat=0"), /Take a seat/);
+  g.core.take(3, "Ana");
+  await settle();
+  assert.deepEqual(await g.core.route("/api/review?seat=0"), { path: "/api/review?seat=3" });
 });
