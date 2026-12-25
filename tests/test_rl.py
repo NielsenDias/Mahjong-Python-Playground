@@ -213,14 +213,33 @@ def test_vector_env_autoreset_and_determinism():
 
 
 def test_subproc_vector_env_matches_inprocess():
+    # each worker is a VectorEnv over its own seed range; its rows must equal one run here,
+    # step for step, through the shared buffers (#75)
+    ref = [VectorEnv(2, seed=w * 1_000_000_007, episode="round") for w in range(2)]
     with SubprocVectorEnv(4, num_workers=2, seed=0, episode="round") as sv:
-        obs, mask, seat = sv.reset()
-        assert obs.shape == (4, obs_size()) and mask.shape == (4, 81)
+        got = sv.reset()
+        want = [np.concatenate(x) for x in zip(*(r.reset() for r in ref), strict=True)]
+        assert got[0].shape == (4, obs_size()) and got[1].shape == (4, 81)
+        assert all(np.array_equal(a, b) for a, b in zip(got, want, strict=True))
         rng = np.random.default_rng(0)
-        for _ in range(50):
+        mask = got[1]
+        dones = 0
+        for _ in range(300):
             a = np.array([rng.choice(np.flatnonzero(m)) for m in mask])
-            obs, mask, seat, rew, done = sv.step(a)
-        assert mask.any(axis=1).all()
+            got = sv.step(a)
+            parts = [r.step(a[2 * w : 2 * w + 2]) for w, r in enumerate(ref)]
+            want = [np.concatenate(x) for x in zip(*parts, strict=True)]
+            assert all(np.array_equal(x, y) for x, y in zip(got, want, strict=True))
+            mask = got[1]
+            dones += int(got[4].sum())
+        assert dones > 0 and mask.any(axis=1).all()
+
+
+def test_subproc_vector_env_reports_worker_errors():
+    with SubprocVectorEnv(2, num_workers=2, seed=0) as sv:
+        sv.reset()
+        with pytest.raises(RuntimeError, match="worker failed"):
+            sv.step(np.array([200, 200]))  # out of the action space
 
 
 def test_pettingzoo_api():
