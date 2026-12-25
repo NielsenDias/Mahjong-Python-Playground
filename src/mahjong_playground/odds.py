@@ -37,16 +37,19 @@ def position(game, round_actions: list[int]) -> dict:
 
 def compute(pos: dict, n: int = 256, seed: int = 0, reshuffle: bool = True, eps: float = 0.0,
             full_game: bool = True, threads: int = 4, viewer: int = -1,
-            want_ranks: bool = False, ranks_of: int | None = None) -> dict:  # fmt: skip
+            want_ranks: bool = False, ranks_of: int | None = None,
+            want_scores: bool = False) -> dict:  # fmt: skip
     """``viewer`` 0..3: playouts from that seat's point of view (4: nobody's), paired by
     ``seed``. ``want_ranks``: also ``ranks``, the final placement of ``ranks_of`` (default
-    the viewer) in each playout."""
+    the viewer) in each playout. ``want_scores``: also ``scores``, the four scores at the
+    end of each playout (of the round, or of the game with ``full_game``)."""
     if ranks_of is None:
         ranks_of = viewer if want_ranks and 0 <= viewer < 4 else -1
     core = native._require()
     return core.odds(native.make_rules(pos["rules"]), pos["wall"], pos["round_wind"],
                      pos["dealer"], pos["scores"], pos["honba"], pos["sticks"], pos["actions"],
-                     n, seed, reshuffle, eps, full_game, threads, viewer, ranks_of)  # fmt: skip
+                     n, seed, reshuffle, eps, full_game, threads, viewer, ranks_of,
+                     want_scores)  # fmt: skip
 
 
 def odds(game, round_actions: list[int], **kw) -> dict:

@@ -630,6 +630,41 @@ DESCRIPTIONS: dict[str, str] = {
         "well-timed discards are spread thinly over a game. Comparing it with "
         "cheat-houou shows how much of the edge survives when a cheater holds back."
     ),
+    # tier 5: search bots (#89, arena/bots/search.py)
+    "ukeire-max": (
+        "Pure tile efficiency. It discards to get closest to tenpai, and among the "
+        "discards that are equally fast it keeps the one with the most unseen tiles that "
+        "improve the hand, looking two draws ahead: for each improving draw it counts how "
+        "wide the next step would be. It riichis as soon as it is tenpai with the widest "
+        "wait and pons value honours, like the stock heuristic.\n\n"
+        "It never folds and never passes a call for safety: a riichi or a big open hand "
+        "across the table changes nothing. It shows what efficiency alone is worth, and "
+        "what ignoring defence costs."
+    ),
+    "ev-bot": (
+        "A search bot. At every real choice (which tile to discard, riichi or not, call or "
+        "pass) it lists a few candidates: heuristic-plus's own choice, the two most "
+        "efficient discards and, when someone threatens, the safest tile. It plays each "
+        "candidate out to the end of the hand 64 times with the C++ core and keeps the one "
+        "with the best average points this hand, which weighs win chance and hand value "
+        "against deal-in chance and loss in one number.\n\n"
+        "The playouts are fair: it knows only its own hand and what is on the table; the "
+        "other hands and the wall are dealt anew for every playout, and every candidate "
+        "gets the same deals, so they are compared like for like. It leaves "
+        "heuristic-plus's choice only when another move is better beyond the playout "
+        "noise. The playouts are played by the plain heuristic, so it can't find plans "
+        "the heuristic would not follow up."
+    ),
+    "monte-carlo": (
+        "A search bot like ev-bot, with the same candidates and fair playouts to the end "
+        "of the hand, but it judges a move by placement, not points: the scores at the "
+        "end of each playout become expected Tenhou rank points. In the last hand of the "
+        "game the placement is exact; earlier, it averages over sampled score swings for "
+        "the hands still to come, so a lead is worth more the closer the end is.\n\n"
+        "So it can fold a winnable hand when the win would barely change its placement and "
+        "push a cheap hand when those points decide the game. It leaves heuristic-plus's "
+        "choice only when another move is better beyond the playout noise."
+    ),
 }
 
 

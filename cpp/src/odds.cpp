@@ -64,7 +64,7 @@ int choose(GameState& st, int p, SplitMix64& rng, double eps) {
 
 void run(const Game& start, int first, int n, uint64_t seed, uint64_t user_seed, bool reshuffle,
          double eps, bool full_game, int viewer, int held, int ranks_of, uint8_t* ranks,
-         Acc& acc) {
+         int* finals, Acc& acc) {
   SplitMix64 shared(seed);
   int buf[4];
   for (int s = 0; s < n; s++) {
@@ -113,6 +113,8 @@ void run(const Game& start, int first, int n, uint64_t seed, uint64_t user_seed,
       acc.first[g.ranking[0]]++;
       for (int q = 0; q < 4; q++) acc.final_score[q] += g.scores[q];
     }
+    if (finals)
+      for (int q = 0; q < 4; q++) finals[4 * (first + s) + q] = g.scores[q];
     acc.n++;
   }
 }
@@ -122,7 +124,8 @@ void run(const Game& start, int first, int n, uint64_t seed, uint64_t user_seed,
 OddsResult odds(const Rules& rules, const uint8_t* wall, int round_wind, int dealer,
                 const int* scores, int honba, int sticks, const int* actions, int nactions,
                 int n, uint64_t seed, bool reshuffle, double eps, bool full_game,
-                int threads, int viewer, int ranks_of, std::vector<uint8_t>* ranks) {
+                int threads, int viewer, int ranks_of, std::vector<uint8_t>* ranks,
+                std::vector<int>* finals) {
   Game g(rules, 0, wall);
   // Game() dealt the first round as East 1; restart it with the real setup
   g.round_wind = round_wind;
@@ -157,10 +160,15 @@ OddsResult odds(const Rules& rules, const uint8_t* wall, int round_wind, int dea
     ranks->assign(n, 0);
     rk = ranks->data();
   }
+  int* fs = nullptr;
+  if (finals) {
+    finals->assign(4 * (size_t)n, 0);
+    fs = finals->data();
+  }
   std::vector<std::exception_ptr> errors(threads);
   auto guarded = [&](int t, int first, int k, uint64_t sd) {
     try {  // an exception must not leave a std::thread (it would abort the process)
-      run(g, first, k, sd, seed, reshuffle, eps, full_game, viewer, held, ranks_of, rk, accs[t]);
+      run(g, first, k, sd, seed, reshuffle, eps, full_game, viewer, held, ranks_of, rk, fs, accs[t]);
     } catch (...) {
       errors[t] = std::current_exception();
     }

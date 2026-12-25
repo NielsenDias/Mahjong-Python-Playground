@@ -376,18 +376,20 @@ NB_MODULE(mahjong_core, m) {
       [](const mj::Rules& r, const std::vector<int>& wall, int round_wind, int dealer,
          const std::vector<int>& scores, int honba, int sticks, const std::vector<int>& actions,
          int n, uint64_t seed, bool reshuffle, double eps, bool full_game, int threads,
-         int viewer, int ranks_of) {
+         int viewer, int ranks_of, bool want_scores) {
         if (scores.size() != 4) throw std::invalid_argument("scores needs 4 values");
         if (viewer < -1 || viewer > 4) throw std::invalid_argument("viewer must be -1..4");
         if (ranks_of < -1 || ranks_of > 3) throw std::invalid_argument("ranks_of must be -1..3");
         std::vector<uint8_t> w = to_wall(wall);
         std::vector<uint8_t> ranks;
+        std::vector<int> finals;
         mj::OddsResult o;
         {
           nb::gil_scoped_release release;
           o = mj::odds(r, w.data(), round_wind, dealer, scores.data(), honba, sticks,
                        actions.data(), (int)actions.size(), n, seed, reshuffle, eps, full_game,
-                       threads, viewer, ranks_of, ranks_of >= 0 ? &ranks : nullptr);
+                       threads, viewer, ranks_of, ranks_of >= 0 ? &ranks : nullptr,
+                       want_scores ? &finals : nullptr);
         }
         auto lst = [](const double* v) {
           nb::list l;
@@ -408,11 +410,18 @@ NB_MODULE(mahjong_core, m) {
           for (uint8_t x : ranks) l.append((int)x);
           d["ranks"] = l;
         }
+        if (want_scores) {  // per playout: the 4 scores at its end
+          nb::list l;
+          for (size_t i = 0; i + 3 < finals.size(); i += 4)
+            l.append(nb::make_tuple(finals[i], finals[i + 1], finals[i + 2], finals[i + 3]));
+          d["scores"] = l;
+        }
         return d;
       },
       "rules"_a, "wall"_a, "round_wind"_a, "dealer"_a, "scores"_a, "honba"_a, "sticks"_a,
       "actions"_a, "n"_a = 256, "seed"_a = 0, "reshuffle"_a = true, "eps"_a = 0.0,
-      "full_game"_a = true, "threads"_a = 4, "viewer"_a = -1, "ranks_of"_a = -1);
+      "full_game"_a = true, "threads"_a = 4, "viewer"_a = -1, "ranks_of"_a = -1,
+      "want_scores"_a = false);
   m.def(
       "redraw_sample",
       [](const mj::Rules& r, const std::vector<int>& wall, int round_wind, int dealer,

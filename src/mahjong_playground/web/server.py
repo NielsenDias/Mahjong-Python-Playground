@@ -99,14 +99,18 @@ def make_agent(kind: str, seed: int) -> Agent:
 
 def normalise_info(info: dict | None) -> dict | None:
     """A bot's ``last_info`` in one of the shapes the browser draws: the heuristic's
-    reasoning (``candidates``), a network's value + policy (``kind: policy``) or Mortal's
-    Q-values (``kind: q``, top 3)."""
+    reasoning (``candidates``), a network's value + policy (``kind: policy``), Mortal's
+    Q-values (``kind: q``, top 3) or a search bot's playout values (``kind: search``)."""
     if not info:
         return None
     if "policy" in info:
         return {"kind": "policy", "value": info.get("value"),
                 "top": [{"action": int(a), "name": action_name(int(a)), "p": p}
                         for a, p in info["policy"][:3]]}  # fmt: skip
+    if "search" in info:  # tier 5 search bots: mean playout value per candidate
+        return {"kind": "search", "unit": info.get("unit", ""), "n": info.get("n"),
+                "top": [{"action": int(a), "name": action_name(int(a)), "value": v}
+                        for a, v in info["search"][:4]]}  # fmt: skip
     if "q" in info:
         top = sorted(info["q"], key=lambda aq: -aq[1])[:3]
         return {"kind": "q",
