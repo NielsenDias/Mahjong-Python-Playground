@@ -54,7 +54,7 @@ Arrows point down only: lower layers never import upper ones.
 |---|---|
 | `encode.py` | `Encoder`: 49 planes × 34 + 31 scalars = 1697 floats; optional oracle planes |
 | `rewards.py` | `RewardConfig`: score deltas, final points, Tenhou placement rewards |
-| `env.py` | `MahjongEnv` (opponents auto-played), `VectorEnv`, `SubprocVectorEnv`, `mask_to_array` |
+| `env.py` | `MahjongEnv` (opponents auto-played), `VectorEnv`, `SubprocVectorEnv` (batch buffers in shared memory, #75), `mask_to_array` |
 | `pz.py` | PettingZoo AEC env (`rl` extra) |
 | `native.py` | loads `mahjong_core`; `NativeGame`, `NativeVectorEnv` (drop-in), `make_rules`, `use_library_scorer` |
 | `cpp/src/mj.hpp`, `mj.cpp` | C++ engine, game, encoder, rewards, `VecEnv` (with native heuristic bot seats), `heuristic_act` |
@@ -122,7 +122,7 @@ rounds, wins, tsumo, deal_ins, riichi, called_rounds, win_points], "key"}`.
 | File | Role |
 |---|---|
 | `web/api.py` | `dispatch(session, store, method, path, query, body)`: every `/api/*` route as a plain function (the HTTP handler and the website's browser worker both call it, #129); log export formats, bots and Elo World views |
-| `web/server.py` | stdlib `http.server` (static files + `api.dispatch`); one `Session` with a lock, `Session.view(viewer)` per seat; `make_agent(kind)` builds seats (any registry name, `mortal:`/`ckpt:` networks); `normalise_info` turns bot `last_info` into heuristic / policy / Q shapes; endpoints `GET /api/state`, `/api/odds`, `/api/log?format=playground\|tenhou6\|mjai`, `/api/bots`, `/api/eloworld?mode=global\|h2h&bots=`; `POST /api/new`, `/api/act`, `/api/step`, `/api/continue`, `/api/reveal`, `/api/replay/{load,seek,close}` (replay load accepts all three log formats); CLI `--eloworld DIR`, `--bot NAME` |
+| `web/server.py` | stdlib `http.server` (static files + `api.dispatch`); one `Session` with a lock, `Session.view(viewer)` per seat; `make_agent(kind)` builds seats (any registry name, `mortal:`/`ckpt:` networks); `normalise_info` turns bot `last_info` into heuristic / policy / Q shapes; endpoints `GET /api/state`, `/api/odds`, `/api/log?format=playground\|tenhou6\|mjai`, `/api/bots`, `/api/eloworld?mode=global\|h2h&bots=`; `POST /api/new`, `/api/act`, `/api/step`, `/api/continue`, `/api/reveal`, `/api/replay/{load,seek,close}` (replay load accepts all three log formats); rooms (#149): seat kind `guest`, `Session.guest_view` / `guest_act` / `continue_round` / `bench`, `odds_visible(viewer)` (odds, wall favour and bot reasoning hidden at a shared table), `POST /api/guest/{state,act,continue,log}` (seat set by the host's room layer) and `/api/room/{seat,bench,odds}`, `?viewer=` on the odds routes; CLI `--eloworld DIR`, `--bot NAME` |
 | `web/seats.py` | seat catalog for the GUI: sorted by Elo World rating with skill bands (`band`) for the seat menu, tiers + Networks (`group`) for the Results tab, friendly network labels, `network_status` (file / torch / `MORTAL_DIR` checks) |
 | `web/hints.py` | `discard_hints(state, seat)`: every discard's shanten, improving tiles (waits once tenpai), unseen counts, furiten — public info + own hand only (`tests/test_hints.py` scrambles other hands) |
 | `web/analyze.py` | Analyze tab: fetches pasted game links/IDs, detects pasted walls / mjlog / tenhou.net/6 / mjai / playground logs, per-round favour, per-game totals, per-account fair-deal test; served by POST `/api/analyze` |
