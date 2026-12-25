@@ -70,6 +70,8 @@ function tileName(id) {
 // Every request goes through here: the local server over HTTP, or on the website (#129)
 // the Python worker in this tab (site/web.js sets window.PlaygroundWeb).
 async function api(path, body) {
+  const viaRoom = window.Room && window.Room.route(path, body);  // a room guest: the host answers (#149)
+  if (viaRoom) return viaRoom;
   if (window.PlaygroundWeb) return window.PlaygroundWeb.api(path, body);
   const res = await fetch(path.replace(/^\//, ""), body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -83,10 +85,20 @@ async function post(path, body = {}) {
   try {
     view = await api(path, body);
     render();
+    if (window.Room) window.Room.changed();  // a room host: every guest gets the news (#149)
   } catch (e) {
     $("#status").textContent = e.message;
   }
 }
+
+// the room layer (room.js, #149) drives this page through these
+window.Playground = {
+  view: () => view,
+  show(v) { view = v; render(); },
+  async refresh() {
+    try { view = await api("/api/state"); render(); } catch (e) { $("#status").textContent = e.message; }
+  },
+};
 
 // --- rendering ---------------------------------------------------------------------
 
@@ -97,9 +109,25 @@ const tableState = (v) => (v.round_end && v.round_end.state ? v.round_end.state 
 const boardRound = (v) => (v.round_end && v.round_end.state && v.round_end.round !== undefined
   ? v.round_end.round : v.round);
 
+// a room guest without a seat yet: an empty table and what to do
+function renderWait(v) {
+  for (const layer of document.querySelectorAll(".layer")) layer.replaceChildren();
+  $("#compass").replaceChildren();
+  $("#actions").replaceChildren();
+  $("#result").hidden = true;
+  $("#odds-panel").hidden = true;
+  $("#wall-panel").hidden = true;
+  $("#last").replaceChildren();
+  $("#history tbody").replaceChildren();
+  $("#status").classList.remove("my-turn");
+  $("#status").textContent = v.text || "";
+  prevView = null;
+}
+
 function render() {
   clearTimeout(timer);
   const v = view;
+  if (v.mode === "wait") { renderWait(v); return; }
   const s = tableState(v);
   const replay = v.mode === "replay";
   const viewer = replay ? 0 : v.viewer;
@@ -189,6 +217,7 @@ function renderSeat(layer, s, p, pos, legal, v) {
 
 function seatName(v, p) {
   if (v.mode === "play" && v.kinds[p] === "human") return "You";
+  if (v.mode === "play" && v.kinds[p] === "guest") return v.names[p];  // room seats (#149)
   return botLabel(v.mode === "replay" ? (v.agents[p] || `Seat ${p}`) : v.names[p]);
 }
 
@@ -307,22 +336,24 @@ function renderSide(v) {
     status.textContent = "Round over.";
   } else if (v.waiting.length) {
     status.textContent = v.legal[String(v.waiting[0])].some((a) => a.kind === "discard") ? "Your turn: pick a tile to discard." : "Your call: claim the tile or pass.";
+  } else if ((v.others_waiting || []).length) {
+    status.textContent = `Waiting for ${v.others_waiting.map((p) => seatName(v, p)).join(" and ")}…`;
   } else {
-    status.textContent = `Seed ${v.seed}`;
+    status.textContent = v.seed === undefined ? "" : `Seed ${v.seed}`;
   }
   const humans = replay ? [] : v.kinds.filter((k) => k === "human");
-  $("#watch-controls").hidden = humans.length > 0;
+  $("#watch-controls").hidden = humans.length > 0 || roomPlayers(v);
   $("#keys-hint").hidden = !humans.length;
   $("#skip-calls").closest(".row").hidden = !humans.length;
   $("#auto").setAttribute("aria-pressed", String(autoplay));
   $("#reveal").checked = !!v.reveal;
-  if (!replay && !formDirty) {
+  if (!replay && !formDirty && !v.guest) {  // a room guest's view comes before the form exists
     v.kinds.forEach((k, p) => {
       const sel = $(`#seat-${p}`);
-      if (sel.value !== k) { seatOptions(sel, k); describeSeat(p); }
+      if (sel && sel.value !== k) { seatOptions(sel, k); describeSeat(p); }
     });
+    $("#seed").value = v.seed;
   }
-  if (!replay && !formDirty) $("#seed").value = v.seed;
 
   // last moves + bot reasoning
   const last = $("#last");
@@ -527,6 +558,14 @@ function renderResult(v) {
     btn.addEventListener("click", () => post("/api/continue"));
     card.appendChild(btn);
     setTimeout(() => btn.focus(), 0);
+    // a shared table (#149): the next round starts once every seated person is ready
+    const others = (v.continue_waiting || []).filter((p) => v.kinds[p] !== "human");
+    if (others.length) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = `Next round starts when everyone is ready. Waiting for ${others.map((q) => seatName(v, q)).join(", ")}.`;
+      card.appendChild(p);
+    }
   }
   if (re.state) {
     const look = document.createElement("button");
@@ -548,7 +587,8 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 
 function currentOddsKey(v) {
   if (!v || v.over) return null;
-  return v.mode === "replay" ? `r${v.index}` : `p${v.seed}:${v.n_actions}:${v.reveal}`;
+  // wall_stats comes and goes with the odds at a shared table (#149): a switch asks again
+  return v.mode === "replay" ? `r${v.index}` : `p${v.seed}:${v.n_actions}:${v.reveal}:${!!v.wall_stats}`;
 }
 
 async function requestOdds() {
@@ -905,10 +945,14 @@ function onKey(e) {
 
 // --- bot pacing --------------------------------------------------------------------
 
+// a room with someone sitting in a guest seat (#149)
+const roomPlayers = (v) => !!(v.room && Object.keys(v.room.guests).length);
+
 function schedule() {
   const v = view;
+  if (v.guest) return;  // the host's page steps the bots
   if (v.mode !== "play" || v.over || v.round_end || !v.bots_pending) return;
-  const humans = v.kinds.includes("human");
+  const humans = v.kinds.includes("human") || roomPlayers(v);
   if (!humans && !autoplay) return;
   const delay = Number($("#speed").max) - Number($("#speed").value);
   timer = setTimeout(stepBot, delay);
@@ -928,7 +972,7 @@ function escapeHtml(x) {
 }
 
 function seatOptions(sel, current) {
-  sel.replaceChildren(new Option("You", "human"));
+  sel.replaceChildren(new Option("You", "human"), new Option("Guest (a friend in your room)", "guest"));
   const groups = new Map();
   for (const b of BOTS) {
     if (!groups.has(b.band)) groups.set(b.band, []);  // skill bands, strongest first
@@ -957,7 +1001,7 @@ function describeSeat(p) {
   sel.title = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : ""; // full name when cut
   const box = $(`#seat-desc-${p}`);
   const b = BOT_BY_NAME[kind];
-  box.hidden = kind === "human" || !b;
+  box.hidden = kind === "human" || kind === "guest" || !b;
   if (box.hidden) return;
   box.querySelector("summary").textContent = `How ${b.label} plays`;
   box.querySelector("div").innerHTML = `<p><b>${escapeHtml(b.desc)}</b></p>` +

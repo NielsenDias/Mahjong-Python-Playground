@@ -15,8 +15,10 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +32,17 @@ def _tables_name() -> str:
     src = (ROOT / "src" / "mahjong_playground" / "tables.py").read_text()
     version = re.search(r"^CACHE_VERSION = (\d+)", src, re.M).group(1)
     return f"tables_v{version}.pkl"
+
+
+def _commit() -> str | None:
+    """The commit the site is built from: room guests on another build are refused (#149)."""
+    if os.environ.get("GITHUB_SHA"):
+        return os.environ["GITHUB_SHA"]
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                              text=True, check=True).stdout.strip() or None  # fmt: skip
+    except (OSError, subprocess.CalledProcessError):
+        return None
 
 
 def build(out: Path, core_wheel: Path, pkg_wheel: Path, mahjong_wheel: Path,
@@ -49,7 +62,7 @@ def build(out: Path, core_wheel: Path, pkg_wheel: Path, mahjong_wheel: Path,
         shutil.copy2(ROOT / "site" / f, out / f)
     (out / ".nojekyll").write_text("")
     config = {"pyodide": CDN, "wheels": wheels, "tables": "tables.pkl.gz",
-              "tablesName": _tables_name(), "repo": REPO}  # fmt: skip
+              "tablesName": _tables_name(), "repo": REPO, "commit": _commit()}  # fmt: skip
     head = (f"<script>window.PLAYGROUND_WEB = {json.dumps(config)};</script>\n"
             '<script src="web.js"></script>\n')  # fmt: skip
     html = (out / "index.html").read_text(encoding="utf-8")

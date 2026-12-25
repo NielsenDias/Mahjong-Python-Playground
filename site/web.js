@@ -61,8 +61,9 @@ const PlaygroundWebCore = (() => {
       return live.length ? live : [workers.game];
     }
 
-    async function odds() {
-      const got = answer(await workers.game.call({ type: "api", method: "GET", path: "/api/odds_position", query: {} }));
+    // query.viewer: odds asked for a room guest's seat (#149); Python decides if they're shown
+    async function odds(query = {}) {
+      const got = answer(await workers.game.call({ type: "api", method: "GET", path: "/api/odds_position", query }));
       if (!got.available) return got;
       const key = JSON.stringify(got.key);
       if (cache.has(key)) return cache.get(key);
@@ -123,7 +124,7 @@ const PlaygroundWebCore = (() => {
 
     async function api(full, body) {
       const { path, query } = splitPath(full);
-      if (path === "/api/odds") return odds();
+      if (path === "/api/odds") return odds(query);
       if (path === "/api/review") return reviewApi(query);
       const msg = { type: "api", method: body === undefined ? "GET" : "POST", path, query, body: body === undefined ? null : body };
       if (path === "/api/analyze") {

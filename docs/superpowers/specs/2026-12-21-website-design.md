@@ -303,7 +303,14 @@ lands on the website and in the local app together.
    results snapshot, header link. Play, odds, wall favour, Analyze, replays, Results
    (global).
 4. **BC network seat** (numpy).
-5. **Rooms**.
+5. **Rooms** (built in #149). As built: guest seats are a seat kind, **Guest**, chosen in New
+   game; one nobody sits in is played by the heuristic. Guests boot the website as usual
+   (Results and Analyze run on their own page); only game requests go to the host. The
+   commit check applies only when both pages are website builds (a local-app host has no
+   commit to match), the protocol version always. The next round waits until every seated
+   person has pressed Next round (the host can hand an idle guest to the bot). Drops are
+   seen by a goodbye message on page close and a 4-second heartbeat (15 s of silence), as a
+   data channel doesn't always report that the other side went away.
 6. **Cheat-flagging phases**, as already planned in the Analyze design, under the
    constraint above.
 

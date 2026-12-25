@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: "22"
       - name: Website transport tests
-        run: node --test site/web.test.mjs
+        run: node --test site/web.test.mjs site/room.test.mjs
 
   test:
     runs-on: ubuntu-latest

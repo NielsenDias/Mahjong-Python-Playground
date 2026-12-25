@@ -148,10 +148,10 @@
     </section>
 
     <section id="controls">
-      <div class="row">
+      <div class="row" id="reveal-row">
         <label class="check"><input type="checkbox" id="reveal"> Show all hands</label>
       </div>
-      <div class="row">
+      <div class="row" id="speed-row">
         <label for="speed">Bot speed</label>
         <span class="speed-end" aria-hidden="true">slow</span>
         <input type="range" id="speed" min="0" max="1200" step="50" value="450" aria-describedby="speed-ms">
@@ -172,6 +172,11 @@
         <button id="step">Step</button>
         <button id="auto" aria-pressed="false">Autoplay</button>
       </div>
+    </section>
+
+    <section id="room-panel" aria-live="polite">
+      <h2>Room</h2>
+      <div id="room-body"></div>
     </section>
 
     <details id="new-game" open>
@@ -237,6 +242,7 @@
 <script src="scenario.js"></script>
 <script src="results.js"></script>
 <script src="analyze.js"></script>
+<script src="room.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

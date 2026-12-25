@@ -11,6 +11,7 @@ browser (Pyodide 0.29.5) and the C++ core compiled to WebAssembly. Published by
 | `worker.js` | a Pyodide worker (`game` or `odds` role) calling `web/api.py` `dispatch` and `web/odds_job.py` |
 | `smoke.mjs` | Node smoke test of the built site's Python side |
 | `web.test.mjs` | unit tests of `web.js` with fake workers (`node --test site/web.test.mjs`) |
+| `room.test.mjs` | unit tests of the rooms layer (`src/mahjong_playground/web/static/room.js`, #149) with an in-memory connection |
 | `data/eloworld.json` | Elo World snapshot (`python -m mahjong_playground.web.snapshot eloworld/full site/data/eloworld.json`) |
 
 Build and test locally (the core wheel needs the Pyodide toolchain, see

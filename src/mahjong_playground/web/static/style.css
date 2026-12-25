@@ -471,3 +471,16 @@ table.az input { width: 9em; font: 13px var(--sans); }
 }
 .mv-item:hover:not(:disabled), .mv-item:focus-visible { background: rgba(0, 0, 0, .05); }
 .mv-item:disabled { cursor: default; }
+
+/* multiplayer rooms (#149) */
+#room-body .row { flex-wrap: nowrap; }
+#room-link { flex: 1; min-width: 0; font: 12px var(--mono, monospace); }
+.room-list { list-style: none; padding: 0; margin: 6px 0; font-size: 14px; }
+.room-list li { padding: 3px 0; }
+.room-list button { padding: 2px 8px; font-size: 12px; }
+.room-seats { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.room-status { font-weight: 600; color: var(--ink); }
+#room-name { margin-left: 6px; }
+/* a guest's page: the host owns the game, the bots and the replays */
+.room-guest #new-game, .room-guest #review-panel, .room-guest #reveal-row, .room-guest #speed-row,
+.room-guest #watch-controls, .room-guest #load-link, .room-guest label[for=load] { display: none !important; }
