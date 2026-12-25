@@ -100,6 +100,10 @@ Run long ones in the background with a log file. Output: `games.jsonl` (cache, a
   try one end to end, open the host page and a guest page (`#room=<id>`) in two separate
   browser profiles (localStorage keeps a guest's seat token); it needs internet access for
   PeerJS's signalling server. Playwright with the cached Chromium can drive both pages.
+  Keep room messages small: a data channel silently drops a message that is too big (the
+  full `/api/bots` list, ~150 KB, never arrived, so a guest's page hung in `init()`). Guests
+  get the slim bot list, the host answers anything over `MAX_MSG` with an error, and guest
+  requests time out after `REQUEST_MS`.
 - The GUI must still start without torch, the C++ core, Mortal or Elo World results;
   those features hide themselves.
 

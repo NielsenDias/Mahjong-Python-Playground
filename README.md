@@ -97,6 +97,7 @@ a custom first hand, and download or replay game logs.
   everything. The next round starts once every seated person has pressed Next round; a
   guest who drops is played by the heuristic until they reopen the link, and you can hand
   any guest seat to the bot and back. Guests get the game log once the game is over.
+  Discard hints and Judge moves work for guests too (the review covers only their own moves).
 - **Reasoning.** "Last moves" shows why bots chose their action: the heuristic's candidate
   discards and their improving tiles, a checkpoint's top-3 policy probabilities and value,
   and Mortal's top-3 Q-values (expected outcome scores, not probabilities).
@@ -130,6 +131,7 @@ a custom first hand, and download or replay game logs.
   each score before → after, with dora and ura dora indicators.
 - **Keyboard and helpers.** ←/→ pick a tile, Enter discards, 1–9 press the action buttons,
   Esc passes (the arrows work even after you click a checkbox or the speed slider).
+  **Tile size** (Normal, Large, Larger) makes the tiles bigger, saved per browser.
   **Skip calls** auto-passes chi/pon/kan offers (never ron). **Discard hints** (off by
   default) put a number on each tile whose cut keeps you closest to tenpai: how many unseen
   tiles would improve the hand (gold = most). Once tenpai they count the waits, and the side

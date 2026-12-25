@@ -12,9 +12,18 @@
   --serif: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --table: min(100vh - 64px, 100vw - 360px);
-  --t: calc(var(--table) / 23);      /* tile width in the own hand */
-  --ts: calc(var(--table) / 30);     /* tile width elsewhere */
+  --hand-scale: 1;                   /* Tile size setting (html[data-tiles]) */
+  --tile-scale: 1;
+  --t: calc(var(--table) / 23 * var(--hand-scale));   /* tile width in the own hand */
+  --ts: calc(var(--table) / 30 * var(--tile-scale));  /* tile width elsewhere */
 }
+/* bigger tiles: the own hand reaches the bottom-right corner, so the right player's plate
+   (its layer's left end) moves up out of the way */
+html[data-tiles="large"] { --hand-scale: 1.15; --tile-scale: 1.08; }
+html[data-tiles="huge"] { --hand-scale: 1.3; --tile-scale: 1.15; }
+html[data-tiles="large"] .layer[data-pos="1"] .plate { left: 9%; }
+html[data-tiles="huge"] .layer[data-pos="1"] .plate { left: 15%; }
+html[data-tiles] .layer[data-pos="0"] .plate { bottom: calc(var(--table) * .065 + var(--hand-h)); } /* clear of the hint badges */
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -482,5 +491,5 @@ table.az input { width: 9em; font: 13px var(--sans); }
 .room-status { font-weight: 600; color: var(--ink); }
 #room-name { margin-left: 6px; }
 /* a guest's page: the host owns the game, the bots and the replays */
-.room-guest #new-game, .room-guest #review-panel, .room-guest #reveal-row, .room-guest #speed-row,
+.room-guest #new-game, .room-guest #reveal-row, .room-guest #speed-row,
 .room-guest #watch-controls, .room-guest #load-link, .room-guest label[for=load] { display: none !important; }
