@@ -64,7 +64,7 @@ jobs:
         timeout-minutes: 5
         run: |
           npm install --no-save pyodide@0.29.5
-          node --test site/web.test.mjs
+          node --test site/web.test.mjs site/room.test.mjs
           node site/smoke.mjs _site
       - uses: actions/upload-pages-artifact@v3
         with:

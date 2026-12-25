@@ -65,10 +65,13 @@ class HumanAgent(Agent):
 
 
 def make_agent(kind: str, seed: int) -> Agent:
-    """A seat: ``human``, the explaining heuristic, any registry bot, ``ckpt:`` or
+    """A seat: ``human``, ``guest`` (a room guest, #149; the heuristic plays it while
+    nobody sits there), the explaining heuristic, any registry bot, ``ckpt:`` or
     ``mortal:`` networks (and the legacy ``rule:`` presets)."""
     if kind == "human":
         return HumanAgent()
+    if kind == "guest":
+        return HeuristicAgent(explain=True)
     if kind == "heuristic":
         return HeuristicAgent(explain=True)
     if kind == BC_HOUOU:  # the packaged behaviour-cloning net, numpy (also on the website)
@@ -229,6 +232,12 @@ class Session:
         self.replay: dict | None = None
         self.round_start = 0  # index in the log where the current round began
         self._odds_cache: dict = {}
+        # rooms (#149): guest seats are kind "guest"; who sits there, seats handed to a bot,
+        # humans done reading the round result, and the host's "show odds to everyone"
+        self.guests: dict[int, str] = {}
+        self.benched: set[int] = set()
+        self.ready: set[int] = set()
+        self.odds_all = False
         from .review import Reviewer
 
         self.reviewer = Reviewer()
@@ -246,6 +255,9 @@ class Session:
         self.table = Table(agents, rules, seed, first_wall=wall)
         self.kinds = list(kinds)
         self.reveal = bool(cfg.get("reveal", self.reveal))
+        self.guests = {p: n for p, n in self.guests.items() if kinds[p] == "guest"}
+        self.benched &= set(self.guests)
+        self.ready = set()
         self.round_end = None
         self.last = [None] * 4
         self.replay = None
@@ -258,11 +270,85 @@ class Session:
         return self.table.game
 
     def humans(self) -> list[int]:
+        """Seats a person plays: the host's ``human`` seats and occupied, unbenched guest
+        seats (#149)."""
+        seated = set(self.guests) - self.benched
+        return [p for p, k in enumerate(self.kinds) if k == "human" or k == "guest" and p in seated]
+
+    def local_humans(self) -> list[int]:
+        """The seats played on this page (not by room guests)."""
         return [p for p, k in enumerate(self.kinds) if k == "human"]
 
     def viewer(self) -> int:
-        h = self.humans()
+        h = self.local_humans()
         return h[0] if h else 0
+
+    def shared(self) -> bool:
+        """A human seated with other humans: a room with a guest in it (#149)."""
+        return any(self.kinds[p] == "guest" for p in self.humans())
+
+    def odds_visible(self, viewer: int | None) -> bool:
+        """Win odds and wall favour use every hand: alone at a table they are always shown
+        (a playground), at a shared table only with reveal or "show odds to everyone".
+        ``viewer`` None is the host: a host without a seat is a spectator and sees all."""
+        if self.replay is not None or not self.shared() or self.reveal or self.odds_all:
+            return True
+        return viewer is None and not self.local_humans()
+
+    # -- rooms (#149)
+
+    def seat_guest(self, p: int, name: str | None) -> None:
+        """Put a guest (``name``) in guest seat ``p``, or empty it (``None``)."""
+        if not 0 <= p < 4 or self.kinds[p] != "guest":
+            raise ValueError("not a guest seat")
+        if name is None:
+            self.guests.pop(p, None)
+            self.benched.discard(p)
+        else:
+            self.guests[p] = str(name)[:24] or "Guest"
+        self._check_ready()
+
+    def bench(self, p: int, on: bool) -> None:
+        """Hand an occupied guest seat to the heuristic bot (``on``) or give it back."""
+        if p not in self.guests:
+            raise ValueError("nobody sits there")
+        if on:
+            self.benched.add(p)
+        else:
+            self.benched.discard(p)
+        self._check_ready()
+
+    def continue_round(self, seats: list[int] | None = None) -> None:
+        """A human is done reading the round result. The next round starts once every
+        seated human is; ``seats`` None (a host without a seat) starts it at once."""
+        if not self.round_end:
+            return
+        if seats is None:
+            self.ready = set(self.humans())
+        else:
+            self.ready.update(seats)
+        self._check_ready()
+
+    def _check_ready(self) -> None:
+        if self.round_end and set(self.humans()) <= self.ready:
+            self.round_end = None
+            self.ready = set()
+
+    def guest_view(self, p: int) -> dict:
+        """What guest ``p`` sees: their own hand, choices and name as "You"; no seed (seed +
+        actions rebuild the wall), and odds and wall favour only when they are shown."""
+        if p not in self.guests:
+            raise ValueError("nobody sits there")
+        if self.replay is not None:
+            return {"mode": "wait", "guest": True, "text": "The host is watching a replay."}
+        v = self.view(p, guest=True)
+        v["guest"] = True
+        return v
+
+    def guest_act(self, p: int, a: int) -> None:
+        if self.kinds[p] != "guest" or p not in self.humans():
+            raise ValueError("illegal action")
+        self.act(p, a, guest=True)
 
     def _apply(self, p: int, a: int) -> None:
         g = self.game
@@ -316,27 +402,47 @@ class Session:
             return True
         return False
 
-    def act(self, p: int, a: int) -> None:
+    def act(self, p: int, a: int, guest: bool = False) -> None:
         g = self.game
-        if self.round_end or p not in self.humans() or not g.legal_actions(p) >> a & 1:
+        mine = p in self.humans() and (guest or self.kinds[p] == "human")
+        if self.round_end or not mine or not g.legal_actions(p) >> a & 1:
             raise ValueError("illegal action")
         self._apply(p, a)
 
-    def view(self, viewer: int | None = None) -> dict:
-        """The GUI's view for ``viewer`` (a seat; ``None``: the first human, as before)."""
+    def view(self, viewer: int | None = None, guest: bool = False) -> dict:
+        """The GUI's view for ``viewer`` (a seat; ``None``: the first human, as before).
+
+        ``guest``: the view sent to a room guest in that seat (:meth:`guest_view`)."""
         g = self.game
         st = g.state
         if self.replay is not None:
             return self._replay_view()
-        if viewer is None:
+        host = viewer is None
+        if host:
             viewer = self.viewer()
         humans = self.humans()
-        waiting = [p for p in g.to_act() if p in humans]
+        mine = [viewer] if guest else self.local_humans()
+        waiting = [p for p in g.to_act() if p in humans and p in mine]
+        names = [a.name for a in self.table.agents]
+        kinds = list(self.kinds)
+        for p, k in enumerate(kinds):
+            if k == "guest" and p not in self.guests:
+                names[p] = "Open seat (bot playing)"
+        for p, n in self.guests.items():
+            names[p] = n + (" (bot playing)" if p in self.benched else "")
+        if guest:  # the guest is "You"; the host's seats are people too
+            for p, k in enumerate(kinds):
+                if k == "human":
+                    kinds[p], names[p] = "guest", "Host"
+            kinds[viewer] = "human"
+        last = self.last
+        if not self.odds_visible(None if host else viewer):  # a bot's reasoning reads its hand
+            last = [x and {k: x[k] for k in x if k != "info"} for x in last]
         v = {
             "mode": "play",
             "round": len(g.history),  # the round on the board (move review marks)
-            "kinds": self.kinds,
-            "names": [a.name for a in self.table.agents],
+            "kinds": kinds,
+            "names": names,
             "viewer": viewer,
             "reveal": self.reveal,
             "over": g.over,
@@ -354,7 +460,9 @@ class Session:
                 for p in waiting
             },
             "bots_pending": any(p not in humans for p in g.to_act()),
-            "last": self.last,
+            "others_waiting": [p for p in g.to_act() if p in humans and p not in mine],
+            "continue_waiting": sorted(set(humans) - self.ready) if self.round_end else [],
+            "last": last,
             "history": [
                 {
                     "round": f"{WIND_NAMES[w]}{k + 1}",
@@ -368,8 +476,15 @@ class Session:
             "seed": self.table.log.seed,
             "n_actions": len(self.table.log.actions),
         }
-        # wall favour is shown at all times, hidden hands or not: this is a playground
-        v["wall_stats"] = self._wall_stats(st)
+        # wall favour is shown at all times, hidden hands or not (this is a playground),
+        # except to humans sharing a table (#149)
+        if self.odds_visible(None if host else viewer):
+            v["wall_stats"] = self._wall_stats(st)
+        if self.guests or "guest" in self.kinds:
+            v["room"] = {"guests": {str(p): n for p, n in self.guests.items()},
+                         "benched": sorted(self.benched), "odds_all": self.odds_all}  # fmt: skip
+        if guest:
+            v.pop("seed")
         if g.over:
             v["final"] = {"scores": g.scores, "ranking": g.ranking, "points": g.final_points}
         return v
@@ -385,14 +500,15 @@ class Session:
 
     # -- win odds
 
-    def odds_position(self) -> tuple | None:
+    def odds_position(self, viewer: int | None = None) -> tuple | None:
         """(position, visible) for the odds indicator, or None when there is nothing to show.
 
         Odds use every hand; they are shown at all times, also to a human playing with the
-        other hands hidden (the GUI is a playground, not serious play)."""
+        other hands hidden (the GUI is a playground, not serious play), except at a table
+        shared with room guests (:meth:`odds_visible`; ``viewer`` None is the host)."""
         from .. import odds
 
-        if not odds.available():
+        if not odds.available() or not self.odds_visible(viewer):
             return None
         if self.replay is not None:
             gl = self.replay["log"]

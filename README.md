@@ -82,6 +82,18 @@ a custom first hand, and download or replay game logs.
   `ext/Mortal/mortal`). `scripts/gui.sh` sets `MORTAL_DIR` and adds every `*.pth` in
   `$MORTAL_WEIGHTS` (default `~/Documents/git/ext/weights`) and every `runs/*/best.pt`.
   Each seat has a **How … plays** box that explains the bot's rules in full.
+- **Rooms (play with friends).** Choose **Guest** for the seats your friends take, start the
+  game, open the **Room** panel and press **Create room**, then send them the link (#149). They
+  open it on the website, type a name and sit down; bots play every other seat and any guest
+  seat nobody sits in. Your page runs the game, so keep it open; the local app can host too
+  (guests always use the website). Browsers connect directly (WebRTC through PeerJS's free
+  public signalling server), with no game server; some strict networks block that, and the
+  guest is told so. Guests see only their own hand, and nobody seated at a shared table sees
+  win odds, wall favour or bots' reasoning (they read hidden hands) unless you turn on **Show
+  odds to everyone** or **Show all hands**. A spectating host (no seat of their own) sees
+  everything. The next round starts once every seated person has pressed Next round; a
+  guest who drops is played by the heuristic until they reopen the link, and you can hand
+  any guest seat to the bot and back. Guests get the game log once the game is over.
 - **Reasoning.** "Last moves" shows why bots chose their action: the heuristic's candidate
   discards and their improving tiles, a checkpoint's top-3 policy probabilities and value,
   and Mortal's top-3 Q-values (expected outcome scores, not probabilities).

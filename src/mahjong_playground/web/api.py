@@ -47,13 +47,35 @@ def _bad(e: Exception) -> tuple[int, dict]:
     return HTTPStatus.BAD_REQUEST, {"error": str(e) or type(e).__name__}
 
 
+def _viewer(query: dict) -> int | None:
+    """``?viewer=SEAT``: odds asked for a room guest (#149); none: the host."""
+    q = (query.get("viewer") or [""])[0]
+    if not q:
+        return None
+    p = int(q)
+    if not 0 <= p < 4:
+        raise ValueError("viewer must be 0-3")
+    return p
+
+
+def _seat(body: dict) -> int:
+    p = int(body["seat"])
+    if not 0 <= p < 4:
+        raise ValueError("seat must be 0-3")
+    return p
+
+
 def _get(s, store, path: str, query: dict, extra_bots) -> tuple[int, object]:
     if path == "/api/state":
         with s.lock:
             return 200, s.view()
+    try:
+        viewer = _viewer(query)
+    except ValueError as e:
+        return _bad(e)
     if path == "/api/odds":
         with s.lock:
-            got = s.odds_position()
+            got = s.odds_position(viewer)
         if got is None:
             return 200, {"available": False}
         with s.odds_lock:  # computed outside the session lock: bots keep playing
@@ -62,7 +84,7 @@ def _get(s, store, path: str, query: dict, extra_bots) -> tuple[int, object]:
         from .odds_job import position_json
 
         with s.lock:
-            got = s.odds_position()
+            got = s.odds_position(viewer)
         if got is None:
             return 200, {"available": False}
         pos = position_json(got[0])
@@ -118,7 +140,7 @@ def _post(s, path: str, body: dict) -> tuple[int, object]:
             elif path == "/api/step":
                 s.step_bot()
             elif path == "/api/continue":
-                s.round_end = None
+                s.continue_round(s.local_humans() or None)
             elif path == "/api/reveal":
                 s.reveal = bool(body.get("reveal"))
             elif path == "/api/replay/load":
@@ -127,11 +149,42 @@ def _post(s, path: str, body: dict) -> tuple[int, object]:
                 s.seek(int(body["index"]))
             elif path == "/api/replay/close":
                 s.replay = None
+            elif path.startswith("/api/guest/"):  # a room guest, seat set by the host (#149)
+                return 200, _guest(s, path, body)
+            elif path == "/api/room/seat":
+                name = body.get("name")
+                s.seat_guest(_seat(body), None if name is None else str(name))
+            elif path == "/api/room/bench":
+                s.bench(_seat(body), bool(body.get("bench")))
+            elif path == "/api/room/odds":
+                s.odds_all = bool(body.get("all"))
             else:
                 return HTTPStatus.NOT_FOUND, {"error": "unknown endpoint"}
             return 200, s.view()
     except (ValueError, KeyError, TypeError) as e:
         return _bad(e)
+
+
+def _guest(s, path: str, body: dict):
+    """Room guests (#149): the host's room layer fills in ``seat`` from the connection, so
+    a guest can only see and act for their own seat. Called with the session lock held."""
+    p = _seat(body)
+    if path == "/api/guest/act":
+        s.guest_act(p, int(body["action"]))
+    elif path == "/api/guest/continue":
+        if p not in s.humans():
+            raise ValueError("nobody sits there")
+        s.continue_round([p])
+    elif path == "/api/guest/log":  # seed + actions rebuild the wall: only once it's over
+        if s.replay is not None or not s.game.over:
+            raise ValueError("the log is available once the game is over")
+        fmt = body.get("format") or "playground"
+        if fmt not in LOG_FORMATS:
+            raise ValueError(f"format must be one of {LOG_FORMATS}")
+        return export_log_as(s.table.log, fmt)
+    elif path != "/api/guest/state":
+        raise KeyError(path)
+    return s.guest_view(p)
 
 
 def dispatch(session, store, method: str, path: str, query: dict | None = None,
