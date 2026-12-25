@@ -11,7 +11,8 @@ forever) and snapshots of the learner taken every ``snapshot_every`` updates (th
 (they play inside C++), which keeps rule-based styles in the mix.
 
 Loss: the PPO loss of :mod:`.ppo`, plus ``kl_coef * KL(anchor || learner)`` where the
-anchor is the starting checkpoint, so the human prior is not forgotten while the value
+anchor is the starting checkpoint (or ``--anchor``, to continue a run from one of its
+checkpoints with the original anchor), so the human prior is not forgotten while the value
 head and advantages are still noisy. The first ``warmup`` updates train the value head
 only.
 
@@ -54,6 +55,7 @@ class LeagueConfig(PPOConfig):
     kl_coef: float = 0.05
     warmup: int = 5
     eval_opponents: str = "heuristic-plus,book-plus"
+    anchor: str = ""  # KL anchor checkpoint (default: the --resume checkpoint)
 
 
 class _Envs:
@@ -184,7 +186,7 @@ def train(cfg: LeagueConfig, out: str, resume: str, log=None) -> PolicyNet:
     rng = np.random.default_rng(cfg.seed)
     model, meta = load_checkpoint(resume)
     start = meta.get("league_update", 0)
-    anchor = copy.deepcopy(model).eval()
+    anchor = (load_checkpoint(cfg.anchor)[0] if cfg.anchor else copy.deepcopy(model)).eval()
     for p in anchor.parameters():
         p.requires_grad_(False)
     model.train()
